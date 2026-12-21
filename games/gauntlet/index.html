@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gauntlet</title>
+<meta name="claude:search" content="Gauntlet is a browser arcade game that strings seven different mini-games together: dodging, memory sequences, mental math, aiming, typing, a color-word Stroop test and a timing lock. Every game you win raises the level and makes the next game faster and meaner, with new twists unlocking as you climb. You have three lives; a neon cabinet-style screen shows level, score and best run. Similar to WarioWare-style microgame gauntlets and brain-training challenge games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a0b14;--case:#151829;--screen:#0e1020;--line:#2a2f4a;--ink:#eef0fa;--dim:#8d93b3;--acc:#ffc93c;--good:#3ddc84;--bad:#ff4d5e;--hot:#ff5fa2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 50% -10%,#2a1846 0%,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+body{display:flex;justify-content:center;padding:20px 12px 40px}
+h1,h2,.d{font-family:"Chakra Petch",system-ui,sans-serif;font-weight:700;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#cab{width:min(720px,100%);background:linear-gradient(180deg,#1b1f36,var(--case));border:1px solid var(--line);border-radius:22px;padding:16px;box-shadow:0 30px 80px #0008,inset 0 1px 0 #ffffff14}
+#top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:2px 6px 12px}
+#top h1{font-size:30px;line-height:1;letter-spacing:.02em;background:linear-gradient(90deg,var(--acc),var(--hot));-webkit-background-clip:text;background-clip:text;color:transparent}
+#hud{display:flex;gap:16px;flex-wrap:wrap;font-family:"Chakra Petch",sans-serif;font-size:15px;color:var(--dim)}
+#hud b{color:var(--ink);font-weight:700}
+#lives{color:var(--bad);letter-spacing:2px}
+#stage{position:relative;width:100%;aspect-ratio:3/2;background:var(--screen);border-radius:14px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;border:2px solid #000;box-shadow:inset 0 0 60px #000a,0 0 0 1px var(--line);transition:box-shadow .15s}
+#stage.win{box-shadow:inset 0 0 60px #000a,0 0 0 3px var(--good),0 0 30px #3ddc8466}
+#stage.lose{box-shadow:inset 0 0 60px #000a,0 0 0 3px var(--bad),0 0 30px #ff4d5e66;animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+#stage canvas{display:block;width:100%;height:100%}
+#timer{height:8px;margin-top:12px;background:#0006;border-radius:4px;overflow:hidden}
+#timer div{height:100%;width:100%;background:var(--acc);border-radius:4px}
+#foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding:0 6px;font-size:13px;color:var(--dim)}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4%;gap:8px}
+.ov h2{font-size:clamp(30px,7vw,52px);line-height:1.05}
+.ov p{margin:0;max-width:52ch;color:var(--dim);font-size:clamp(13px,2.4vw,16px)}
+.ov .lvl{font-family:"Chakra Petch",sans-serif;color:var(--acc);font-size:clamp(14px,2.6vw,18px)}
+.ov .mod{color:var(--hot);font-weight:600}
+.ov.res{background:#0a0b14cc;backdrop-filter:blur(2px)}
+.ov.res h2.g{color:var(--good)}.ov.res h2.b{color:var(--bad)}
+.big{background:linear-gradient(180deg,var(--acc),#f0a400);color:#1a1300;border:0;border-radius:12px;padding:12px 28px;font-family:"Chakra Petch",sans-serif;font-weight:700;font-size:18px;min-height:48px;margin-top:8px;box-shadow:0 6px 0 #8a5e00}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 #8a5e00}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:90%}
+.chips span{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--ink);background:#ffffff08}
+.game{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3%;padding:3%}
+.msg{font-family:"Chakra Petch",sans-serif;color:var(--dim);font-size:clamp(13px,2.6vw,17px)}
+/* echo */
+.grid{display:grid;gap:clamp(6px,1.6vw,12px);height:78%}
+.g4{grid-template-columns:repeat(2,1fr);aspect-ratio:1}
+.g6{grid-template-columns:repeat(3,1fr);aspect-ratio:3/2}
+.g9{grid-template-columns:repeat(3,1fr);aspect-ratio:1}
+.pad{border:0;border-radius:12px;background:var(--c);opacity:.22;transition:opacity .07s,transform .07s}
+.pad.lit{opacity:1;transform:scale(1.05);box-shadow:0 0 28px var(--c)}
+/* crunch */
+.math{flex-direction:row;gap:5%}
+.math .l{display:flex;flex-direction:column;align-items:center;gap:10px;flex:1}
+.prob{font-family:"Chakra Petch",sans-serif;font-size:clamp(24px,6vw,46px);line-height:1.1;text-align:center}
+.ans{min-width:4ch;min-height:1.3em;font-family:"Chakra Petch",sans-serif;font-size:clamp(22px,5vw,38px);border-bottom:3px solid var(--acc);text-align:center;color:var(--acc)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(4px,1vw,8px);height:88%;aspect-ratio:3/4}
+.keys button{border:1px solid var(--line);background:#ffffff0d;border-radius:10px;font-family:"Chakra Petch",sans-serif;font-size:clamp(14px,3vw,22px)}
+.keys button:active{background:#ffffff26}
+/* typist */
+.phrase{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:clamp(16px,3.6vw,28px);text-align:center;line-height:1.5;max-width:92%;word-break:break-word}
+.phrase .d1{color:var(--good)}.phrase .d2{color:var(--ink)}.phrase .x{color:#fff;background:var(--bad)}
+.phrase .c{border-bottom:3px solid var(--acc)}
+.tin{font:16px ui-monospace,Menlo,monospace;background:#0008;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px 14px;width:min(80%,420px);text-align:center}
+.tin:focus{outline:2px solid var(--acc)}
+/* inkblot */
+.rule{font-family:"Chakra Petch",sans-serif;font-weight:700;font-size:clamp(14px,2.8vw,19px);padding:3px 14px;border-radius:999px}
+.rule.ink{background:#ffffff14}.rule.word{background:var(--hot);color:#1a0010}
+.word{font-family:"Chakra Petch",sans-serif;font-weight:700;font-size:clamp(40px,11vw,84px);line-height:1}
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(94%,560px)}
+.btns.n4{grid-template-columns:repeat(4,1fr)}
+.btns button{border:1px solid var(--line);background:#ffffff0d;border-radius:10px;padding:10px 4px;min-height:44px;font-family:"Chakra Petch",sans-serif;font-weight:700;font-size:clamp(12px,2.4vw,16px)}
+.btns button small{opacity:.5;margin-right:4px}
+</style>
+<div id="cab">
+  <div id="top">
+    <h1>GAUNTLET</h1>
+    <div id="hud"><span>LVL <b id="hl">1</b></span><span>SCORE <b id="hs">0</b></span><span>BEST <b id="hb">0</b></span><span id="lives">♥♥♥</span></div>
+  </div>
+  <div id="stage"></div>
+  <div id="timer"><div></div></div>
+  <div id="foot"><span>7 games · 3 lives · +1 life every 5 wins</span><span>Mouse, touch &amp; keyboard</span></div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const stage=$('#stage'),bar=$('#timer>div');
+const rand=(a,b)=>Math.random()*(b-a)+a,ri=(a,b)=>Math.floor(rand(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const el=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e};
+
+let best=0;try{best=+localStorage.getItem('gauntlet_best')||0}catch(e){}
+let S={level:1,lives:3,score:0,wins:0,last:null};
+const seen=new Set();
+let ses=null,ended=true,mode='title';
+
+function hud(){$('#hl').textContent=S.level;$('#hs').textContent=S.score;$('#hb').textContent=best;$('#lives').textContent='♥'.repeat(S.lives)+'♡'.repeat(Math.max(0,3-S.lives))}
+
+function Session(){
+  let dead=false,raf=0,prev=0;const tms=[],ls=[],fns=[];
+  const master=now=>{if(dead)return;const dt=prev?Math.min(50,now-prev):16;prev=now;for(const f of fns.slice()){if(dead)break;f(dt,now)}if(!dead)raf=requestAnimationFrame(master)};
+  const s={
+    on(e,v,f,o){e.addEventListener(v,f,o);ls.push([e,v,f,o])},
+    after(f,ms){tms.push(setTimeout(()=>{if(!dead)f()},ms))},
+    loop(f){fns.push(f);if(!raf)raf=requestAnimationFrame(master)},
+    timer(ms,onEnd){const o={left:ms,total:ms,stop:false,reset(m){o.left=o.total=m;o.stop=false}};
+      s.loop(dt=>{if(o.stop)return;o.left-=dt;const f=Math.max(0,o.left/o.total);bar.style.width=f*100+'%';bar.style.background=f<.25?'var(--bad)':'var(--acc)';if(o.left<=0){o.stop=true;onEnd()}});return o},
+    dispose(){dead=true;tms.forEach(clearTimeout);ls.forEach(([e,v,f,o])=>e.removeEventListener(v,f,o));cancelAnimationFrame(raf)}
+  };return s}
+
+function makeCanvas(){
+  const c=document.createElement('canvas'),dpr=Math.min(2,window.devicePixelRatio||1);
+  c.width=600*dpr;c.height=400*dpr;stage.appendChild(c);
+  const ctx=c.getContext('2d');ctx.scale(dpr,dpr);
+  const toXY=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*600,y:(e.clientY-r.top)/r.height*400}};
+  return{c,ctx,toXY}}
+function bg(ctx){ctx.fillStyle='#0e1020';ctx.fillRect(0,0,600,400);ctx.strokeStyle='#ffffff08';ctx.lineWidth=1;for(let x=0;x<=600;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,400);ctx.stroke()}for(let y=0;y<=400;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(600,y);ctx.stroke()}}
+function label(ctx,t,x=16,y=28){ctx.fillStyle='#8d93b3';ctx.font='600 16px "Chakra Petch",sans-serif';ctx.textAlign='left';ctx.fillText(t,x,y)}
+
+const GAMES=[];
+const mods=arr=>arr.filter(Boolean);
+
+/* ---------- DODGE ---------- */
+GAMES.push({name:'DODGE',instr:'Survive until the bar runs out. Steer with mouse, finger, or arrow keys / WASD.',
+mods:L=>mods([L>=4&&'hazards from the sides',L>=7&&'some hazards hunt you',L>=10&&'you got smaller']),
+start(ses,L,done){
+  const{c,ctx,toXY}=makeCanvas();
+  const p={x:300,y:330,r:L>=10?7:9};let tgt=null;const keys={},hz=[];let acc=0;
+  const every=Math.max(85,470-L*36),spd=.13+L*.022,pv=.32;
+  ses.on(c,'pointermove',e=>tgt=toXY(e));ses.on(c,'pointerdown',e=>tgt=toXY(e));
+  ses.on(window,'keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.startsWith('Arrow'))e.preventDefault()});
+  ses.on(window,'keyup',e=>keys[e.key.toLowerCase()]=0);
+  ses.timer(7000,()=>done(true));
+  const spawn=()=>{const r=Math.random();
+    if(L>=7&&r<.15){hz.push({x:rand(40,560),y:-12,w:12,h:12,vx:0,vy:spd*.6,home:1,age:0,col:'#ff4d5e'});return}
+    if(L>=4&&r<.45){const lf=Math.random()<.5,h=rand(14,26+L);hz.push({x:lf?-46:640,y:rand(0,400-h),w:rand(26,46),h,vx:(lf?1:-1)*spd*rand(.8,1.25),vy:0,col:'#b48cff'});return}
+    const w=rand(18,32+L*2);hz.push({x:rand(-10,610-w),y:-30,w,h:rand(14,26),vx:0,vy:spd*rand(.8,1.3),col:'#ffc93c'})};
+  ses.loop(dt=>{
+    const vx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),vy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
+    if(vx||vy){tgt=null;const m=Math.hypot(vx,vy);p.x+=vx/m*pv*dt;p.y+=vy/m*pv*dt}
+    else if(tgt){const dx=tgt.x-p.x,dy=tgt.y-p.y,d=Math.hypot(dx,dy);if(d>.5){const s=Math.min(d,pv*1.5*dt);p.x+=dx/d*s;p.y+=dy/d*s}}
+    p.x=clamp(p.x,p.r,600-p.r);p.y=clamp(p.y,p.r,400-p.r);
+    acc+=dt;while(acc>=every){acc-=every;spawn()}
+    for(let i=hz.length-1;i>=0;i--){const h=hz[i];
+      if(h.home){h.age+=dt;const dx=p.x-h.x-6,dy=p.y-h.y-6,d=Math.hypot(dx,dy)||1,s=spd*.75;h.vx+=(dx/d*s-h.vx)*.03;h.vy+=(dy/d*s-h.vy)*.03}
+      h.x+=h.vx*dt;h.y+=h.vy*dt;
+      if(h.x<-90||h.x>690||h.y>440||(h.home&&h.age>4200))hz.splice(i,1)}
+    bg(ctx);
+    for(const h of hz){ctx.fillStyle=h.col;ctx.shadowColor=h.col;ctx.shadowBlur=10;ctx.fillRect(h.x,h.y,h.w,h.h)}
+    ctx.shadowColor='#3ddc84';ctx.shadowBlur=18;ctx.fillStyle='#3ddc84';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();ctx.shadowBlur=0;
+    for(const h of hz){const nx=clamp(p.x,h.x,h.x+h.w),ny=clamp(p.y,h.y,h.y+h.h);if((p.x-nx)**2+(p.y-ny)**2<p.r*p.r){done(false);return}}
+  });
+}});
+
+/* ---------- ECHO (memory) ---------- */
+GAMES.push({name:'ECHO',instr:'Watch the flashing sequence, then repeat it exactly.',
+mods:L=>mods([L>=10?'9 pads':L>=6&&'6 pads',L>=8&&'pads shuffle after the demo']),
+start(ses,L,done){
+  const n=L>=10?9:L>=6?6:4,len=3+Math.floor(L/2),show=Math.max(160,600-L*38),gap=Math.max(70,show*.35);
+  const cols=['#ff4d5e','#3d8bff','#3ddc84','#ffc93c','#b48cff','#ff8a3d','#2ee6d6','#ff5fa2','#eef0fa'].slice(0,n);
+  const w=el('div','game',`<div class="msg">WATCH · ${len} steps</div><div class="grid g${n}"></div>`);stage.appendChild(w);
+  const msg=w.querySelector('.msg'),grid=w.querySelector('.grid');
+  const pads=cols.map(c=>{const b=el('button','pad');b.style.setProperty('--c',c);b.setAttribute('aria-label','pad');grid.appendChild(b);return b});
+  const seq=Array.from({length:len},()=>ri(0,n-1));let phase='watch',idx=0;
+  const flash=(i,ms)=>{pads[i].classList.add('lit');ses.after(()=>pads[i].classList.remove('lit'),ms)};
+  seq.forEach((v,i)=>ses.after(()=>flash(v,show),450+i*(show+gap)));
+  ses.after(()=>{
+    if(L>=8)shuffle(pads.slice()).forEach(p=>grid.appendChild(p));
+    phase='input';msg.textContent=`REPEAT · 0/${len}`;
+    ses.timer(len*Math.max(420,950-L*30)+1200,()=>done(false));
+  },450+len*(show+gap)+120);
+  pads.forEach((p,i)=>ses.on(p,'pointerdown',e=>{e.preventDefault();if(phase!=='input')return;flash(i,140);
+    if(seq[idx]===i){idx++;msg.textContent=`REPEAT · ${idx}/${len}`;if(idx===len)done(true)}else done(false)}));
+}});
+
+/* ---------- CRUNCH (math) ---------- */
+function gen(L){
+  const f=Math.random();let q,a;
+  if(L<=2){const x=ri(3,25),y=ri(2,20);if(f<.5){q=`${x} + ${y}`;a=x+y}else{const b=Math.max(x,y),s=Math.min(x,y);q=`${b} − ${s}`;a=b-s}}
+  else if(L<=5){if(f<.45){const x=ri(3,12),y=ri(3,12);q=`${x} × ${y}`;a=x*y}else if(f<.75){const x=ri(12,99),y=ri(12,99);q=`${x} + ${y}`;a=x+y}else{const x=ri(40,99),y=ri(11,x-1);q=`${x} − ${y}`;a=x-y}}
+  else if(L<=8){const x=ri(3,12),y=ri(3,12),z=ri(4,40);if(f<.35){q=`${x} × ${y} + ${z}`;a=x*y+z}else if(f<.65){q=`${z} + ${x} × ${y}`;a=z+x*y}else if(x*y>z){q=`${x} × ${y} − ${z}`;a=x*y-z}else{q=`${z} − ${x} × ${y}`;a=z-x*y;if(a<0){q=`${x} × ${y} + ${z}`;a=x*y+z}}}
+  else{if(f<.25){const x=ri(13,39),y=ri(3,9);q=`${x} × ${y}`;a=x*y}else if(f<.5){const x=ri(11,25);q=`${x}²`;a=x*x}else if(f<.75){const x=ri(5,30),y=ri(5,30),z=ri(3,9);q=`(${x} + ${y}) × ${z}`;a=(x+y)*z}else{const w=ri(3,12),x=ri(3,12),y=ri(3,12),z=ri(3,12);q=`${w} × ${x} + ${y} × ${z}`;a=w*x+y*z}}
+  return{q,a}}
+GAMES.push({name:'CRUNCH',instr:'Solve each problem before the bar empties. Type or tap. A wrong answer ends it.',
+mods:L=>mods([L>=3&&'multiplication',L>=6&&'order of operations',L>=8&&'4 problems',L>=9&&'squares & brackets']),
+start(ses,L,done){
+  const total=L>=8?4:3,per=Math.max(2800,9000-L*450);
+  const w=el('div','game math',`<div class="l"><div class="msg"></div><div class="prob"></div><div class="ans"></div></div><div class="keys">${['7','8','9','4','5','6','1','2','3','⌫','0','✓'].map(k=>`<button data-k="${k}">${k}</button>`).join('')}</div>`);
+  stage.appendChild(w);
+  const msg=w.querySelector('.msg'),pb=w.querySelector('.prob'),an=w.querySelector('.ans');
+  let k=0,cur,inp='';const tm=ses.timer(per,()=>done(false));
+  const render=()=>{msg.textContent=`${k+1} / ${total}`;pb.textContent=cur.q+' =';an.textContent=inp};
+  const next=()=>{cur=gen(L);inp='';render();tm.reset(per)};
+  const ok=()=>{k++;if(k>=total)done(true);else next()};
+  const press=ch=>{if(ch==='✓'){if(inp!=='')(+inp===cur.a?ok():done(false));return}
+    if(ch==='⌫')inp=inp.slice(0,-1);else if(inp.length<6)inp+=ch;render();if(inp!==''&&+inp===cur.a)ok()};
+  ses.on(w.querySelector('.keys'),'pointerdown',e=>{const b=e.target.closest('button');if(b){e.preventDefault();press(b.dataset.k)}});
+  ses.on(window,'keydown',e=>{if(/^\d$/.test(e.key))press(e.key);else if(e.key==='Backspace'){e.preventDefault();press('⌫')}else if(e.key==='Enter')press('✓')});
+  next();
+}});
+
+/* ---------- SNIPE (aim) ---------- */
+GAMES.push({name:'SNIPE',instr:'Hit each target before it shrinks to nothing.',
+mods:L=>mods([L>=3&&'a missed shot ends it',L>=6&&'targets move',L>=8&&'never hit the red ones']),
+start(ses,L,done){
+  const{c,ctx,toXY}=makeCanvas();
+  const need=Math.min(14,5+Math.floor(L/2)),life=Math.max(480,1500-L*80),r0=Math.max(13,34-L*1.8),mv=L>=6?.05+.012*(L-6):0;
+  let hits=0,T,D=null;const fx=[];
+  const tm=ses.timer(life,()=>done(false));
+  const mk=()=>{const a=rand(0,6.28);return{x:rand(r0+10,590-r0),y:rand(r0+40,390-r0),age:0,vx:Math.cos(a)*mv,vy:Math.sin(a)*mv}};
+  const spawn=()=>{T=mk();D=null;if(L>=8&&Math.random()<.55){let g=0;do{D=mk()}while(Math.hypot(D.x-T.x,D.y-T.y)<r0*3&&++g<20)}tm.reset(life)};
+  const rad=o=>r0*Math.max(0,1-o.age/life);
+  spawn();
+  ses.on(c,'pointerdown',e=>{const p=toXY(e);
+    if(D&&Math.hypot(p.x-D.x,p.y-D.y)<=r0*.9){done(false);return}
+    if(Math.hypot(p.x-T.x,p.y-T.y)<=rad(T)+4){hits++;fx.push({x:T.x,y:T.y,t:0});if(hits>=need)done(true);else spawn()}
+    else if(L>=3)done(false)});
+  const move=o=>{o.x+=o.vx*16*(1);o.y+=o.vy*16;if(o.x<r0||o.x>600-r0)o.vx*=-1;if(o.y<r0+30||o.y>400-r0)o.vy*=-1};
+  ses.loop(dt=>{
+    T.age+=dt;if(mv){for(const o of [T,D])if(o){o.x+=o.vx*dt;o.y+=o.vy*dt;if(o.x<r0||o.x>600-r0)o.vx*=-1;if(o.y<r0+30||o.y>400-r0)o.vy*=-1}}
+    bg(ctx);label(ctx,`${hits} / ${need}`);
+    for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.t+=dt;ctx.strokeStyle=`rgba(61,220,132,${1-f.t/300})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(f.x,f.y,r0+f.t/8,0,7);ctx.stroke();if(f.t>300)fx.splice(i,1)}
+    if(D){ctx.fillStyle='#ff4d5e';ctx.shadowColor='#ff4d5e';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(D.x,D.y,r0*.9,0,7);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#1a0006';ctx.lineWidth=4;const k=r0*.4;ctx.beginPath();ctx.moveTo(D.x-k,D.y-k);ctx.lineTo(D.x+k,D.y+k);ctx.moveTo(D.x+k,D.y-k);ctx.lineTo(D.x-k,D.y+k);ctx.stroke()}
+    const r=rad(T);ctx.strokeStyle='#ffffff22';ctx.lineWidth=1;ctx.beginPath();ctx.arc(T.x,T.y,r0,0,7);ctx.stroke();
+    ctx.shadowColor='#ffc93c';ctx.shadowBlur=16;ctx.fillStyle='#ffc93c';ctx.beginPath();ctx.arc(T.x,T.y,r,0,7);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='#0e1020';ctx.beginPath();ctx.arc(T.x,T.y,r*.55,0,7);ctx.fill();ctx.fillStyle='#ffc93c';ctx.beginPath();ctx.arc(T.x,T.y,r*.25,0,7);ctx.fill();
+  });
+}});
+
+/* ---------- TYPIST ---------- */
+const WORDS='orbit pixel thunder maple quartz rocket ember glacier velvet cobalt lantern zephyr crimson falcon nebula marble whisper harbor jungle copper meadow sphinx tundra vortex canyon blizzard saffron gadget jigsaw kernel lizard mosaic nimbus oyster puzzle quiver riddle scarlet tangle umbra vapor walrus xylem yonder zigzag anchor beacon cipher dynamo eclipse fjord gravel hazard ivory jester'.split(' ');
+GAMES.push({name:'TYPIST',instr:'Type the phrase exactly. No backspace: one typo ends it.',
+mods:L=>mods([L>=6&&'random capitals',L>=9&&'symbols & numbers']),
+start(ses,L,done){
+  const nw=Math.min(7,2+Math.floor(L/3));
+  let ws=Array.from({length:nw},()=>pick(WORDS));
+  if(L>=6)ws=ws.map(x=>[...x].map(ch=>Math.random()<.3?ch.toUpperCase():ch).join(''));
+  if(L>=9){const i=ri(0,nw-1);ws[i]+=pick(['!','?','#','&','%','@'])+ri(10,99)}
+  const ph=ws.join(' ');
+  const w=el('div','game','<div class="msg">TYPE IT</div><div class="phrase"></div><input class="tin" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type here" placeholder="start typing…">');
+  stage.appendChild(w);
+  const pe=w.querySelector('.phrase'),inp=w.querySelector('.tin');
+  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/ /g,'&nbsp;');
+  const render=(v,bad)=>{const n=v.length;if(bad){pe.innerHTML=`<span class="d1">${esc(ph.slice(0,n-1))}</span><span class="x">${esc(ph[n-1]||' ')}</span><span class="d2">${esc(ph.slice(n))}</span>`;return}
+    pe.innerHTML=`<span class="d1">${esc(ph.slice(0,n))}</span><span class="d2 c">${esc(ph[n]||'')}</span><span class="d2">${esc(ph.slice(n+1))}</span>`};
+  render('');
+  ses.after(()=>inp.focus(),30);
+  ses.on(stage,'pointerup',()=>inp.focus());
+  ses.on(inp,'paste',e=>e.preventDefault());
+  ses.on(inp,'keydown',e=>{if(e.key==='Backspace'||e.key==='Delete')e.preventDefault()});
+  ses.on(inp,'input',()=>{const v=inp.value;if(!ph.startsWith(v)){render(v,true);done(false);return}render(v);if(v===ph)done(true)});
+  ses.timer(ph.length*Math.max(150,500-L*28)+1600,()=>done(false));
+}});
+
+/* ---------- INKBLOT (stroop) ---------- */
+GAMES.push({name:'INKBLOT',instr:'Pick the COLOR of the ink, not what the word says. Click or press the number keys.',
+mods:L=>mods([L>=5&&'buttons shuffle',L>=6&&'6 colors',L>=7&&'the rule flips between INK and WORD',L>=9&&'the buttons lie too']),
+start(ses,L,done){
+  const C=[['RED','#ff4d5e'],['BLUE','#3d8bff'],['GREEN','#3ddc84'],['YELLOW','#ffc93c'],['PURPLE','#b48cff'],['ORANGE','#ff8a3d']].slice(0,L>=6?6:4);
+  const rounds=Math.min(10,4+Math.floor(L/3)),per=Math.max(700,2300-L*110);
+  const w=el('div','game',`<div class="msg"></div><div class="rule"></div><div class="word"></div><div class="btns ${C.length===4?'n4':''}"></div>`);
+  stage.appendChild(w);
+  const msg=w.querySelector('.msg'),ru=w.querySelector('.rule'),wd=w.querySelector('.word'),bt=w.querySelector('.btns');
+  let k=0,ans=0;const order=C.map((_,i)=>i);const tm=ses.timer(per,()=>done(false));
+  const round=()=>{
+    const wi=ri(0,C.length-1);let ink;do ink=ri(0,C.length-1);while(ink===wi);
+    const rule=L>=7&&Math.random()<.5?'WORD':'INK';ans=rule==='INK'?ink:wi;
+    ru.textContent=rule==='INK'?'pick the INK color':'pick what the WORD says';ru.className='rule '+rule.toLowerCase();
+    wd.textContent=C[wi][0];wd.style.color=C[ink][1];
+    if(L>=5)shuffle(order);
+    bt.innerHTML=order.map((ci,j)=>{let col='var(--ink)';if(L>=9){let o;do o=ri(0,C.length-1);while(o===ci);col=C[o][1]}return`<button data-ci="${ci}" style="color:${col}"><small>${j+1}</small>${C[ci][0]}</button>`}).join('');
+    msg.textContent=`${k+1} / ${rounds}`;tm.reset(per)};
+  const choose=ci=>{if(ci===ans){k++;if(k>=rounds)done(true);else round()}else done(false)};
+  ses.on(bt,'pointerdown',e=>{const b=e.target.closest('button');if(b){e.preventDefault();choose(+b.dataset.ci)}});
+  ses.on(window,'keydown',e=>{const n=+e.key;if(n>=1&&n<=C.length)choose(order[n-1])});
+  round();
+}});
+
+/* ---------- LOCK-IN (timing) ---------- */
+GAMES.push({name:'LOCK-IN',instr:'Stop the needle inside the gold zone. Space, click, or tap.',
+mods:L=>mods([L>=6&&'needle speed wobbles',L>=8&&'4 locks needed',L>=10&&'the zone drifts']),
+start(ses,L,done){
+  const{c,ctx}=makeCanvas();
+  const need=L>=8?4:3;let zw=Math.max(.035,.2-L*.013),v=(.45+L*.085)/1000,pos=0,dir=1,t=0,hits=0,zx=rand(.1,.9-zw),zd=1,flashT=0;
+  const tryLock=()=>{if(pos>=zx&&pos<=zx+zw){hits++;flashT=250;if(hits>=need)done(true);else{zw=Math.max(.028,zw*.85);v*=1.12;zx=rand(.04,.96-zw)}}else done(false)};
+  ses.on(c,'pointerdown',e=>{e.preventDefault();tryLock()});
+  ses.on(window,'keydown',e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)tryLock()}});
+  ses.timer(Math.max(5500,9500-L*150),()=>done(false));
+  ses.loop(dt=>{
+    t+=dt;const sp=v*(L>=6?1+.75*Math.sin(t*.005):1);pos+=dir*sp*dt;if(pos>1){pos=1;dir=-1}if(pos<0){pos=0;dir=1}
+    if(L>=10){zx+=zd*.00012*dt;if(zx<0){zx=0;zd=1}if(zx>1-zw){zx=1-zw;zd=-1}}
+    if(flashT>0)flashT-=dt;
+    bg(ctx);label(ctx,`LOCKS ${hits} / ${need}`);
+    const X=50,W=500,Y=180,H=44;
+    ctx.fillStyle='#ffffff10';ctx.fillRect(X,Y,W,H);
+    ctx.fillStyle=flashT>0?'#3ddc84':'#ffc93c';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=14;ctx.fillRect(X+zx*W,Y,zw*W,H);ctx.shadowBlur=0;
+    ctx.fillStyle='#eef0fa';ctx.fillRect(X+pos*W-2,Y-16,4,H+32);
+    for(let i=0;i<need;i++){ctx.fillStyle=i<hits?'#3ddc84':'#ffffff1a';ctx.beginPath();ctx.arc(300-(need-1)*14+i*28,290,8,0,7);ctx.fill()}
+  });
+}});
+
+/* ---------- flow ---------- */
+function clear(){if(ses){ses.dispose();ses=null}stage.innerHTML='';stage.className=''}
+
+function title(){
+  mode='title';clear();bar.style.width='100%';bar.style.background='var(--acc)';
+  stage.innerHTML=`<div class="ov"><div class="lvl">7 GAMES · 3 LIVES · NO MERCY</div><h2>GAUNTLET</h2>
+  <p>Random mini-games, back to back. Every one you beat makes the next one faster, smaller, and meaner — new twists unlock as you climb.</p>
+  <div class="chips">${GAMES.map(g=>`<span>${g.name}</span>`).join('')}</div>
+  <button class="big" id="go">START RUN</button><p style="font-size:12px">or press Enter</p></div>`;
+  $('#go').addEventListener('click',startRun);
+}
+function startRun(){if(mode==='play')return;S={level:1,lives:3,score:0,wins:0,last:null};mode='play';hud();nextGame()}
+
+function nextGame(){
+  clear();
+  let g;do g=pick(GAMES);while(g===S.last);S.last=g;
+  const m=g.mods(S.level),first=!seen.has(g.name);seen.add(g.name);
+  bar.style.width='100%';bar.style.background='var(--acc)';
+  stage.innerHTML=`<div class="ov"><div class="lvl">LEVEL ${S.level}</div><h2>${g.name}</h2><p>${g.instr}</p>${m.length?`<p class="mod">${m.join(' · ')}</p>`:''}<p style="font-size:12px;opacity:.6">tap to skip</p></div>`;
+  let went=false;const go=()=>{if(went||mode!=='play')return;went=true;clearTimeout(tid);stage.removeEventListener('pointerdown',skip);run(g)};
+  const skip=e=>{e.preventDefault();go()};
+  const tid=setTimeout(go,first?2600:(m.length?1700:1200));
+  stage.addEventListener('pointerdown',skip);
+}
+
+function run(g){clear();ended=false;ses=Session();g.start(ses,S.level,finish)}
+
+function finish(win){
+  if(ended)return;ended=true;if(ses){ses.dispose();ses=null}
+  stage.classList.add(win?'win':'lose');
+  let extra='';
+  if(win){S.wins++;S.score+=100*S.level;S.level++;if(S.wins%5===0&&S.lives<3){S.lives++;extra='+1 LIFE'}}
+  else S.lives--;
+  if(S.score>best){best=S.score;try{localStorage.setItem('gauntlet_best',best)}catch(e){}}
+  hud();
+  const o=el('div','ov res',`<h2 class="${win?'g':'b'}">${win?'CLEARED':'FAILED'}</h2>${extra?`<p class="mod">${extra}</p>`:''}${!win&&S.lives>0?`<p>${S.lives} ${S.lives===1?'life':'lives'} left</p>`:''}`);
+  stage.appendChild(o);
+  setTimeout(()=>{if(mode!=='play')return;S.lives<=0?over():nextGame()},win?750:1100);
+}
+
+function over(){
+  mode='over';clear();bar.style.width='0%';
+  const rec=S.score>=best&&S.score>0;
+  stage.innerHTML=`<div class="ov"><div class="lvl">GAME OVER</div><h2>LEVEL ${S.level}</h2>
+  <p>${S.wins} ${S.wins===1?'game':'games'} cleared · score ${S.score}${rec?' · <span class="mod">new best!</span>':` · best ${best}`}</p>
+  <button class="big" id="go">RUN IT BACK</button><p style="font-size:12px">or press Enter</p></div>`;
+  $('#go').addEventListener('click',startRun);
+}
+
+window.addEventListener('keydown',e=>{if(e.key==='Enter'&&mode!=='play'){e.preventDefault();startRun()}});
+hud();title();
+}
+</script>
+</body>
+</html>

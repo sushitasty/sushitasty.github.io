@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cheat the test</title>
+<meta name="claude:search" content="A silly arcade game about sneaking answers during a 25-question multiple-choice test. Hold your pencil to look innocent, pull out your phone and snap a photo of your work to load answers, and keep the suspicion bar from filling. Every test has a randomly strict teacher, and stars buy better phones. Like a classroom stealth game.">
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE playful classroom caper. IDEA a chalkboard and a test sheet with a pencil. PICTURE the teacher at the desk + the suspicion meter.
+   COLOUR chalkboard green, pencil yellow, alarm red. TYPE Patrick Hand for chalk, Inter for UI. LAYOUT HUD, teacher, question, big controls. */
+:root{color-scheme:light dark;--bg:light-dark(#21423a,#0f201b);--board:light-dark(#2c5649,#173229);--paper:light-dark(#fffdf6,#f4f1e6);--ink:#1b1b1f;--chalk:#f1f5ee;--y:#f5c400;--r:#ff3b3b;--b:#3a8bff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--chalk);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.wrap{max-width:720px;margin:0 auto;padding:8px 10px;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:8px}
+.wrap>*{flex:none}
+.chalk{font-family:"Patrick Hand",cursive}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><div class="wrap">
+
+<style>
+.hud{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pill{background:rgba(0,0,0,.25);border-radius:99px;padding:3px 10px;font-weight:600;white-space:nowrap;font-size:13px}
+.stars b{color:var(--y)}
+.meter{flex:1 1 40%}
+.meter .lbl{display:flex;justify-content:space-between;font-size:13px;opacity:.9;line-height:1.3}
+.bar{height:14px;border-radius:12px;background:rgba(0,0,0,.35);overflow:hidden;border:2px solid rgba(255,255,255,.2)}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd84a,#ff8a2b 55%,var(--r));transition:width .1s linear}
+.bor i{background:linear-gradient(90deg,#9ad0ff,#8a6bff 60%,#5b2bd6)}
+.bar.hot{animation:pulse .5s infinite alternate}
+@keyframes pulse{to{border-color:var(--r)}}
+</style>
+<div class="hud">
+  <span class="pill stars">★ <b id="stars">0</b></span>
+  <span class="pill" id="phoneName">Flip phone</span>
+  <span class="pill" id="lvPill">Lv 1</span>
+  <span class="pill" id="multPill">Streak ×1</span>
+  <button class="pill" id="musicBtn" style="min-height:0;color:inherit">♪ Music on</button>
+  <span class="pill" id="strictPill">Teacher: —</span>
+  <div class="meter"><div class="lbl"><span>Suspicion</span><span id="susTxt">0%</span></div><div class="bar" id="bar"><i id="sus"></i></div></div>
+  <div class="meter"><div class="lbl"><span>Boredom</span><span id="borTxt">0%</span></div><div class="bar bor" id="bbar"><i id="bor"></i></div></div>
+</div>
+
+<style>
+.room{position:relative;background:var(--board);border-radius:14px;height:clamp(84px,15vh,150px);overflow:hidden;border:6px solid #6b4a2b;box-shadow:inset 0 -30px 0 rgba(0,0,0,.15)}
+.room svg{position:absolute;inset:0;width:100%;height:100%}
+.say{position:absolute;left:10px;top:6px;font-size:clamp(17px,4.5vw,22px);color:var(--chalk);max-width:55%;line-height:1.1}
+.watch{position:absolute;right:12px;top:10px;font-weight:800;font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(0,0,0,.3)}
+.watch.on{background:var(--r);color:#fff;animation:pulse .4s infinite alternate}
+</style>
+<div class="room">
+  <svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <rect x="0" y="118" width="400" height="32" fill="#7a5533"/><rect x="0" y="118" width="400" height="5" fill="#a07448"/>
+    <g id="teacher" transform="translate(250,0)">
+      <rect x="22" y="78" width="56" height="44" rx="14" id="shirt" fill="#4b6cb7"/>
+      <circle cx="50" cy="56" r="24" fill="#f2c9a0"/><path d="M26 50q4-24 24-24t24 24q-8-10-24-10t-24 10z" fill="#3b2a1e"/>
+      <g id="eyesOpen"><circle cx="41" cy="56" r="4" fill="#111"/><circle cx="59" cy="56" r="4" fill="#111"/><path id="brow" d="M35 46l10 3M65 46l-10 3" stroke="#111" stroke-width="3" stroke-linecap="round"/></g>
+      <path d="M43 68q7 3 14 0" stroke="#7a3b2a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g id="paperHide"><rect x="10" y="40" width="80" height="58" rx="3" fill="#f4f1e6"/><path d="M18 52h64M18 62h64M18 72h50M18 82h58" stroke="#9aa" stroke-width="3"/><text x="50" y="48" font-size="9" text-anchor="middle" fill="#555" font-family="Inter">GRADING</text></g>
+    </g>
+  </svg>
+  <div class="say chalk" id="say">Pick up your pencil…</div>
+  <div class="watch" id="watch">Grading</div>
+</div>
+
+<style>
+.sheet{flex:1 1 auto!important;min-height:0;overflow:auto;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);border-radius:14px;padding:12px;box-shadow:0 8px 0 rgba(0,0,0,.25);background-image:repeating-linear-gradient(transparent 0 31px,#cfe0f5 31px 32px);position:relative}
+.qtop{display:flex;justify-content:space-between;font-size:14px;color:#555;font-weight:600}
+.qtext{font-family:"Patrick Hand",cursive;font-size:clamp(24px,6vw,34px);margin:4px 0 6px;line-height:1.15}
+.opts{margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.opt{background:#fff;border:2px solid #222;color:var(--ink);text-align:left;padding:10px 12px;font-size:18px;font-weight:600}
+.opt b{display:inline-block;width:1.6em}
+.opt.tip{border-color:var(--b);box-shadow:0 0 0 4px rgba(58,139,255,.35)}
+.opt.ok{background:#c9f2d3}.opt.bad{background:#ffd1d1}
+.prog{flex:none;height:6px;background:#e4e0d2;border-radius:6px;margin-top:10px;overflow:hidden}.prog i{display:block;height:100%;background:var(--y);width:0}
+.qtext.blur{filter:blur(9px);opacity:.85}
+.sheet.gold{box-shadow:0 0 0 4px var(--y),0 8px 0 rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:6;background:var(--y);color:#1b1b1f;font-weight:800;padding:8px 16px;border-radius:99px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:pop .3s ease-out;pointer-events:none}
+@keyframes pop{from{transform:translateX(-50%) scale(.6);opacity:0}}
+.odds{font-size:13px;color:#555}
+.pass{font-weight:800;border-radius:10px;padding:6px}.pass.yes{background:#c9f2d3;color:#0d6b2f}.pass.no{background:#ffd1d1;color:#9b1111}
+.lvup{background:var(--y);border-radius:14px;padding:10px;font-weight:800;font-size:18px;margin:8px 0;animation:stamp .5s cubic-bezier(.2,1.6,.4,1)}
+.how{font-size:14px;text-align:left;color:#444;margin-top:6px}.how summary{cursor:pointer;font-weight:700;text-align:center;min-height:32px}
+.hint{font-size:14px;color:var(--b);font-weight:800;min-height:21px}
+</style>
+<div class="toast hide" id="toast"></div>
+<div class="sheet" id="sheet">
+  <div class="qtop"><span id="qnum">Question 1 / 25</span><span id="score">Correct 0</span></div>
+  <div class="qtext" id="qtext">—</div>
+  <div class="hint" id="hint"></div>
+  <div class="opts" id="opts"></div>
+  <div class="prog"><i id="prog"></i></div>
+</div>
+
+<style>
+.ctrl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding-bottom:env(safe-area-inset-bottom)}
+.big{min-height:58px;font-weight:800;font-size:clamp(15px,4vw,18px);padding:0 8px;color:var(--ink)}
+.pencil{background:var(--y);box-shadow:0 5px 0 #b38f00}
+.pencil.held{transform:translateY(4px);box-shadow:0 1px 0 #b38f00;background:#ffe15a}
+.phoneBtn{background:#e8edf3;box-shadow:0 5px 0 #9aa6b2}
+.phoneBtn.out{background:#ffb3b3;box-shadow:0 5px 0 #c26}
+.phoneBtn:disabled,.pencil:disabled{opacity:.5}
+.phone{position:fixed;left:50%;transform:translateX(-50%);width:min(calc(100% - 20px),700px);bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;box-shadow:0 10px 40px rgba(0,0,0,.6);background:#111;border-radius:26px;padding:14px;border:4px solid #333;color:#fff;text-align:center}
+.screen{background:linear-gradient(160deg,#1d2b44,#0b111c);border-radius:16px;padding:12px;min-height:110px;display:grid;place-items:center;gap:10px}
+.ans{font:800 22px/1.3 Inter,sans-serif;color:#7fe0a0;display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center}.ans:empty{display:none}
+.snap{background:#fff;color:#111;width:72px;height:72px;border-radius:50%;border:5px solid #888;font-weight:800}
+.snap:disabled{opacity:.4}
+.load{width:100%;height:12px;border-radius:8px;background:#2a3550;overflow:hidden}.load i{display:block;height:100%;width:0;background:var(--b)}
+.flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .4s}
+</style>
+<div class="ctrl">
+  <button class="big pencil" id="pencil">✏️ Pick up pencil</button>
+  <button class="big phoneBtn" id="phoneBtn">📱 Take out phone</button>
+</div>
+<div class="phone hide" id="phone">
+  <div class="screen" id="screen">
+    <div id="phoneMsg">Point camera at your work…</div>
+    <div id="answers" class="ans"></div>
+    <button class="snap" id="snap" aria-label="Take picture">SNAP</button>
+    <div class="load hide" id="loadWrap"><i id="load"></i></div>
+  </div>
+</div>
+<div class="flash" id="flash"></div>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(5,15,12,.82);display:grid;place-items:center;padding:16px;z-index:9}
+.card{background:var(--paper);color:var(--ink);border-radius:20px;padding:22px;width:min(440px,100%);max-height:92vh;overflow:auto;text-align:center}
+.card h2{font-family:"Patrick Hand",cursive;font-size:38px;line-height:1.05;margin:0 0 6px}
+.card p{margin:6px 0}
+.go{background:var(--y);color:var(--ink);font-weight:800;font-size:18px;padding:12px 22px;margin-top:12px;box-shadow:0 4px 0 #b38f00;width:100%}
+.alt{background:#e8edf3;color:var(--ink);font-weight:700;padding:10px 18px;margin-top:8px;width:100%}
+.grade{width:min(150px,38vw);aspect-ratio:1;margin:10px auto 4px;border-radius:50%;border:8px solid var(--gc);display:grid;place-items:center;transform:rotate(-8deg);animation:stamp .45s cubic-bezier(.2,1.6,.4,1)}
+.grade span{font:clamp(64px,18vw,96px)/1 "Patrick Hand",cursive;color:var(--gc)}
+@keyframes stamp{from{transform:scale(2.2) rotate(-20deg);opacity:0}}
+.strict{font-size:44px;font-family:"Patrick Hand",cursive;margin:4px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.stats div{background:#efeadb;border-radius:12px;padding:8px}.stats b{display:block;font-size:22px}
+.tabs{display:flex;gap:6px;margin-top:8px}.tab{flex:1;background:#e8edf3;color:var(--ink);font-weight:700}.tab.on{background:var(--ink);color:#fff}
+.item.locked{opacity:.55}.own{color:#1a9c4a;font-weight:800}
+.shop{display:grid;max-height:50vh;overflow:auto;gap:10px;margin-top:10px;text-align:left}
+.item{display:flex;align-items:center;gap:10px;background:#efeadb;border-radius:14px;padding:10px 12px}
+.item div{flex:1}.item small{display:block;color:#555}
+.item button{background:var(--ink);color:#fff;padding:0 14px;font-weight:700;white-space:nowrap}
+.item button:disabled{background:#999}
+</style>
+<div class="modal" id="modal"><div class="card" id="card"></div></div>
+
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const NQ=25;
+const PHONES=[
+ {n:'Flip phone',a:2,s:2,c:0},{n:'Smartphone',a:3,s:2,c:500},{n:'Pro phone',a:4,s:2,c:1500},{n:'Ultra phone',a:5,s:2,c:4000},
+ {n:'Spy phone',a:5,s:3,c:10000},{n:'Gold phone',a:5,s:4,c:25000},{n:'Diamond phone',a:5,s:5,c:60000},{n:'Quantum phone',a:5,s:6,c:150000}];
+const ph=()=>PHONES[save.phone]||PHONES[0];
+const LEVELS=[
+ {n:'Chill',col:'#2e9d5b',star:1,sus:.6,watch:.15,gap:32,face:'#4b6cb7',d:'Barely looks up from their coffee.'},
+ {n:'Normal',col:'#3a8bff',star:1.5,sus:1,watch:.3,gap:20,face:'#6a4bb7',d:'Glances around now and then.'},
+ {n:'Strict',col:'#e07b00',star:2,sus:1.4,watch:.45,gap:13,face:'#a33',d:'Watches like a hawk.'},
+ {n:'Ruthless',col:'#d11',star:3,sus:1.8,watch:.6,gap:8,face:'#222',d:'Has never blinked. Ever.'}];
+let save={stars:0,own:[0],phone:0,best:0,mult:1,wins:null,level:1,xp:0,inv:{},up:[]};
+// one-test items (used up when the next test starts) and permanent upgrades, unlocked by level
+const ITEMS=[
+ {id:'drink',n:'Energy drink',lv:2,c:150,d:'Wrong answers only add 15 boredom'},
+ {id:'sheet',n:'Cheat sheet',lv:3,c:300,d:'4 more questions are readable'},
+ {id:'case',n:'Calculator case',lv:4,c:400,d:'Phone raises suspicion half as fast'},
+ {id:'charm',n:'Lucky charm',lv:6,c:800,d:'×2 stars this test'}];
+const UPS=[
+ {id:'quiet',n:'Quiet shutter',lv:2,c:600,d:'Photos add 40% less suspicion'},
+ {id:'fast',n:'Fast data',lv:3,c:1000,d:'Answers load twice as fast'},
+ {id:'steady',n:'Steady hands',lv:5,c:2500,d:'Writing lowers suspicion 50% faster'},
+ {id:'sharp',n:'Sharp eyes',lv:7,c:5000,d:'Half of all questions are readable'},
+ {id:'pet',n:"Teacher's pet",lv:9,c:10000,d:'Desk checks happen 30% less often'},
+ {id:'magnet',n:'Star magnet',lv:10,c:20000,d:'+25% stars on every test'}];
+const has=id=>save.up.includes(id);
+const need=l=>100+(l-1)*50;
+try{const s=JSON.parse(localStorage.getItem('cheatTest')||'null');if(s)save=Object.assign(save,s)}catch(e){}
+if(save.wins==null)save.wins=Math.max(0,Math.round(Math.log(save.mult)/Math.log(1.5)));
+const store=()=>{try{localStorage.setItem('cheatTest',JSON.stringify(save))}catch(e){}};
+
+let G=null,last=0;
+const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+
+function makeQ(){
+  const t=rnd(0,5);let q,a;
+  if(t===0){const x=rnd(12,49),y=rnd(12,49);q=`${x} × ${y} = ?`;a=x*y}
+  else if(t===1){const x=rnd(13,35);q=`${x}² = ?`;a=x*x}
+  else if(t===2){const y=rnd(6,19),a0=rnd(12,60);q=`${a0*y} ÷ ${y} = ?`;a=a0}
+  else if(t===3){const x=rnd(120,899),y=rnd(120,899),z=rnd(20,99);q=`${x} + ${y} − ${z} = ?`;a=x+y-z}
+  else if(t===4){const p=[5,15,25,35,45,65,75][rnd(0,6)],n=rnd(2,40)*20;q=`${p}% of ${n} = ?`;a=p*n/100}
+  else{const x=rnd(6,19),y=rnd(6,19),z=rnd(3,12);q=`${x} × ${y} + ${z}² = ?`;a=x*y+z*z}
+  const set=new Set([a]);const offs=[1,2,10,-1,-2,-10,9,11,-9,-11,20,-20,3,-3];
+  while(set.size<4){const v=a+offs[rnd(0,offs.length-1)]*(Math.random()<.5?1:rnd(1,3));if(v>0)set.add(Math.round(v*100)/100)}
+  const opts=[...set].sort(()=>Math.random()-.5);
+  return{q,opts,ans:opts.indexOf(a),pick:null,tip:false,gold:false,clear:Math.random()<(has('sharp')?.5:1/3)};
+}
+
+// chances (chill, normal, strict, ruthless) by how many tests you've won in a row
+const ODDS=[[55,43,2,0],[40,45,13,2],[30,40,20,10],[20,35,30,15],[10,30,35,25],[5,20,40,35]];
+const odds=()=>ODDS[Math.min(save.wins,ODDS.length-1)];
+function pickLevel(){const o=odds();let r=Math.random()*100;for(let i=0;i<4;i++){if((r-=o[i])<0)return LEVELS[i]}return LEVELS[3]}
+
+function startIntro(){
+  const L=pickLevel();
+  const qs=Array.from({length:NQ},makeQ);
+  // 3 golden questions per test (never the first two)
+  for(let n=0;n<3;){const j=rnd(2,NQ-1);if(!qs[j].gold){qs[j].gold=true;n++}}
+  const act={};for(const it of ITEMS)if((save.inv[it.id]||0)>0){save.inv[it.id]--;act[it.id]=true}store();
+  if(act.sheet){let n=0;for(const q of qs)if(!q.clear&&n<4){q.clear=true;n++}}
+  G={L,qs,act,combo:0,bonus:0,i:0,sus:0,bor:0,correct:0,earned:0,pencil:false,phone:false,loading:0,watching:false,wt:2,over:false,cheats:0,pt:L.gap*(has('pet')?1.3:1)*(.6+Math.random()*.6),pat:-1};
+  modalIntroFor(L);
+}
+
+function modal(h){$('card').innerHTML=h;$('modal').classList.remove('hide')}
+function hideModal(){$('modal').classList.add('hide')}
+
+function shop(fromIntro,tab='phones'){
+  const btn=(key,label,dis)=>`<button data-k="${key}" ${dis?'disabled':''}>${label}</button>`;
+  let rows='';
+  if(tab==='phones')rows=PHONES.map((p,i)=>{const own=save.own.includes(i),eq=save.phone===i;
+    return`<div class="item"><div><b>${p.n}</b><small>${p.a} answers per photo · ★ ${p.s} per right answer${p.c?` · ★ ${p.c.toLocaleString()}`:''}</small></div>
+    ${btn('p'+i,eq?'Using':own?'Use':'Buy',eq||(!own&&save.stars<p.c))}</div>`}).join('');
+  else if(tab==='items')rows=ITEMS.map(it=>{const lock=save.level<it.lv,n=save.inv[it.id]||0;
+    return`<div class="item${lock?' locked':''}"><div><b>${it.n}</b>${n?` <span class="own">×${n}</span>`:''}<small>${it.d} · one test · ★ ${it.c.toLocaleString()}</small></div>
+    ${btn('i'+it.id,lock?`Lv ${it.lv}`:'Buy',lock||save.stars<it.c)}</div>`}).join('');
+  else rows=UPS.map(u=>{const lock=save.level<u.lv,got=has(u.id);
+    return`<div class="item${lock?' locked':''}"><div><b>${u.n}</b><small>${u.d} · forever · ★ ${u.c.toLocaleString()}</small></div>
+    ${btn('u'+u.id,got?'Owned':lock?`Lv ${u.lv}`:'Buy',got||lock||save.stars<u.c)}</div>`}).join('');
+  const tabs=[['phones','Phones'],['items','Items'],['ups','Upgrades']].map(([k,l])=>`<button class="tab${k===tab?' on':''}" data-t="${k}">${l}</button>`).join('');
+  modal(`<h2>Shop</h2><p>★ <b>${Math.floor(save.stars).toLocaleString()}</b> · Level ${save.level}</p><div class="tabs">${tabs}</div><div class="shop">${rows}</div><button class="go" id="back">Back</button>`);
+  $('card').querySelectorAll('.tab').forEach(b=>b.onclick=()=>shop(fromIntro,b.dataset.t));
+  $('card').querySelectorAll('.item button').forEach(b=>b.onclick=()=>{const k=b.dataset.k,t=k[0],id=k.slice(1);
+    if(t==='p'){const i=+id;if(!save.own.includes(i)){save.stars-=PHONES[i].c;save.own.push(i)}save.phone=i}
+    else if(t==='i'){const it=ITEMS.find(x=>x.id===id);save.stars-=it.c;save.inv[id]=(save.inv[id]||0)+1}
+    else{const u=UPS.find(x=>x.id===id);save.stars-=u.c;save.up.push(id)}
+    store();render();shop(fromIntro,tab)});
+  $('back').onclick=()=>fromIntro?modalIntroFor(G.L):startIntro();
+}
+function modalIntroFor(L){const per=Math.round(ph().s*L.star*save.mult*10)/10;
+  modal(`<p>Today's teacher is…</p><div class="strict" style="color:${L.col}">${L.n}</div><p>${L.d}</p>
+   <div class="stats"><div>Stars per right answer<b>★ ${per}</b></div><div>Suspicion gain<b>×${L.sus}</b></div><div>Win streak bonus<b>×${save.mult}</b></div><div>Level<b>${save.level}</b></div></div>
+   ${Object.keys(G.act).length?`<p class="odds"><b>Items active:</b> ${ITEMS.filter(i=>G.act[i.id]).map(i=>i.n).join(', ')}</p>`:''}
+   <p class="odds">${save.wins} win${save.wins===1?'':'s'} in a row · teacher odds: ${LEVELS.map((l,i)=>`<span style="color:${l.col}">${l.n} ${odds()[i]}%</span>`).join(' · ')}</p>
+   <details class="how"><summary>How to play</summary>Whenever your phone is away you're writing, which lowers suspicion. Phone out = suspicion rises (faster when the teacher looks up). Snap a photo to load answers (better phones load more). Hit 100% suspicion and you're caught. Get a C or better to pass: passing gives ×1.5 stars and XP. Level up for bonus stars and to unlock items and upgrades in the shop. Sometimes the teacher walks over to check on you; if they reach your desk while your phone is out, you're out instantly. Bonus stars: golden questions (×3), 5-in-a-row combos, surviving desk checks, perfect tests, and double stars for every right answer you didn't get from your phone. Wrong answers make you bored; right answers wake you up. Hit 100% boredom and you fall asleep (counts as caught).</details>
+   <button class="go" id="begin">Start the test</button><button class="alt" id="toShop">Shop</button>`);
+  $('begin').onclick=()=>{hideModal();G.started=true;setPencil(true)};$('toShop').onclick=()=>shop(true);render()}
+
+function render(){
+  $('stars').textContent=Math.floor(save.stars);
+  $('phoneName').textContent=ph().n;$('multPill').textContent='Streak ×'+save.mult;$('lvPill').textContent=`Lv ${save.level} · ${save.xp}/${need(save.level)} XP`;
+  if(!G)return;
+  const L=G.L;$('strictPill').textContent='Teacher: '+L.n;$('strictPill').style.background=L.col;
+  $('shirt').setAttribute('fill',L.face);
+  const q=G.qs[G.i];
+  $('qnum').textContent=`Question ${Math.min(G.i+1,NQ)} / ${NQ}`+(q&&q.gold?' · ★ GOLDEN ×3':'');$('sheet').classList.toggle('gold',!!(q&&q.gold));
+  $('score').textContent=`Correct ${G.correct}`+(G.combo>1?` · Combo ${G.combo}`:'');
+  $('prog').style.width=(G.i/NQ*100)+'%';
+  if(q){$('qtext').textContent=q.q;$('qtext').classList.toggle('blur',!q.clear);
+    $('hint').textContent=q.tip?'Your phone has this one (normal stars).':q.clear?'You can read this one! No cheating = ★ ×2':'Too blurry… check your phone, or guess for ★ ×2';
+    $('opts').innerHTML=q.opts.map((o,k)=>`<button class="opt" data-k="${k}"><b>${'ABCD'[k]}</b>${o}</button>`).join('');
+    $('opts').querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.k,b));}
+}
+function drawSus(){
+  const v=Math.max(0,Math.min(100,G?G.sus:0));$('sus').style.width=v+'%';$('susTxt').textContent=Math.round(v)+'%';
+  $('bar').classList.toggle('hot',v>70);
+  const b=Math.max(0,Math.min(100,G?G.bor:0));$('bor').style.width=b+'%';$('borTxt').textContent=Math.round(b)+'%';$('bbar').classList.toggle('hot',b>=70);
+}
+
+let busy=false;
+function answer(k,btn){
+  if(!G||!G.started||G.over||busy)return;
+  if(G.phone){say('Put your phone away first!');return}
+  const q=G.qs[G.i];q.pick=k;busy=true;
+  const right=k===q.ans;
+  const per=ph().s*G.L.star*save.mult;
+  if(right){G.correct++;G.earned+=per*(q.gold?3:1)*(q.tip?1:2);G.combo++;
+    if(q.gold)toast(`Golden question! ★ ×3`);
+    if(G.combo%5===0){const b=G.combo*per;G.earned+=b;G.bonus+=b;toast(`${G.combo} in a row! +★ ${Math.round(b)}`)}}
+  else G.combo=0;
+  G.bor=Math.max(0,G.bor+(right?-50:G.act.drink?15:30));drawSus();
+  btn.classList.add(right?'ok':'bad');
+  if(!right)$('opts').children[q.ans].classList.add('ok');
+  G.sus=Math.max(0,G.sus-2);
+  setTimeout(()=>{busy=false;G.i++;if(G.bor>=100)finish('asleep');else if(G.i>=NQ)finish(false);else render()},right?250:600);
+}
+
+function say(t){$('say').textContent=t}
+let toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.classList.remove('hide');e.style.animation='none';e.offsetWidth;e.style.animation='';clearTimeout(toastT);toastT=setTimeout(()=>e.classList.add('hide'),1800)}
+
+function setPencil(on){if(!G||G.phone&&on)return;G.pencil=on;$('pencil').classList.toggle('held',on);$('pencil').textContent=on?'✏️ Writing…':'✏️ Put phone away & write'}
+const pb=$('pencil');
+pb.onclick=()=>{if(!G||!G.started||G.over)return;if(G.phone)togglePhone();else setPencil(true)};
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat){e.preventDefault();pb.onclick()}if(e.key==='p')togglePhone();if(e.key==='Enter'&&G&&G.phone)snap()});
+
+function togglePhone(){
+  if(!G||!G.started||G.over)return;
+  G.phone=!G.phone;if(G.phone)setPencil(false);else setPencil(true);
+  $('phone').classList.toggle('hide',!G.phone);
+  $('phoneBtn').classList.toggle('out',G.phone);
+  $('phoneBtn').textContent=G.phone?'📱 Hide phone':'📱 Take out phone';
+  if(G.loading>0){$('phoneMsg').textContent=`Loading ${ph().a} answers…`;$('snap').disabled=true;$('loadWrap').classList.remove('hide')}
+  else{$('phoneMsg').textContent='Point camera at your work…';$('snap').disabled=false;$('loadWrap').classList.add('hide')}
+  if(!G.phone&&G.loading>0)say('Answers paused…');
+  showAnswers();
+}
+function showAnswers(){
+  $('answers').innerHTML=G.qs.map((q,j)=>q.tip&&q.pick===null?`<span>Q${j+1} → ${'ABCD'[q.ans]}</span>`:'').join('');
+}
+$('phoneBtn').onclick=togglePhone;
+
+function snap(){
+  if(!G||!G.phone||G.loading>0)return;
+  const f=$('flash');f.style.transition='none';f.style.opacity=.9;requestAnimationFrame(()=>{f.style.transition='opacity .4s';f.style.opacity=0});
+  G.sus+=25*(has('quiet')?.6:1)*G.L.sus;G.loading=G.lt=has('fast')?1.5:3;G.cheats++;
+  $('snap').disabled=true;$('loadWrap').classList.remove('hide');$('phoneMsg').textContent=`Loading ${ph().a} answers…`;
+  say(G.watching?'Was that a FLASH?!':'Click…');
+}
+$('snap').onclick=snap;
+
+function revealAnswers(){
+  let n=0;for(let j=G.i;j<NQ&&n<ph().a;j++){if(!G.qs[j].tip&&G.qs[j].pick===null){G.qs[j].tip=true;n++}}
+  $('phoneMsg').textContent=n?`Got ${n} answers! Remember them, then hide your phone.`:'No questions left.';
+  $('snap').disabled=false;$('loadWrap').classList.add('hide');showAnswers();
+}
+
+function finish(caught){
+  G.over=true;G.phone=false;$('phone').classList.add('hide');setPencil(false);
+  $('phoneBtn').classList.remove('out');$('phoneBtn').textContent='📱 Take out phone';$('pencil').disabled=false;
+  const pct=G.correct/NQ*100;
+  const gr=caught?{l:'F',m:.5,c:'#d11'}:pct>=90?{l:'A',m:1.5,c:'#1a9c4a'}:pct>=80?{l:'B',m:1.25,c:'#2b7be0'}:pct>=70?{l:'C',m:1,c:'#c98a00'}:pct>=60?{l:'D',m:.75,c:'#e0622b'}:{l:'F',m:.5,c:'#d11'};
+  let perfect=0;if(!caught&&G.correct===NQ){perfect=100*G.L.star*save.mult;G.earned+=perfect;G.bonus+=perfect}
+  const pass=!caught&&'ABC'.includes(gr.l);
+  const got=Math.round(G.earned*(caught?.75:1)*gr.m*(pass?1.5:1)*(G.act.charm?2:1)*(has('magnet')?1.25:1));
+  let xp=0,ups=[],lvStars=0;
+  if(pass){xp=20+G.correct*4+({A:30,B:20,C:10})[gr.l];save.xp+=xp;
+    while(save.xp>=need(save.level)){save.xp-=need(save.level);save.level++;const b=save.level*100;lvStars+=b;save.stars+=b;
+      ups.push(...ITEMS.concat(UPS).filter(x=>x.lv===save.level).map(x=>x.n))}}
+  const oldMult=save.mult;save.mult=caught?1:Math.round(save.mult*1.5*100)/100;save.wins=caught?0:save.wins+1;
+  save.stars+=got;if(!caught)save.best=Math.max(save.best,G.correct);store();render();
+  const next=PHONES.find(p=>!save.own.includes(PHONES.indexOf(p)));
+  modal(`<h2>${caught==='asleep'?'Zzz… ASLEEP!':caught==='spotted'?'BUSTED!':caught?'CAUGHT!':'Pencils down!'}</h2>
+   <p>${caught==='asleep'?`You got so bored you fell asleep on your desk. You keep 75% of your stars, but your ×${oldMult} streak is gone.`:caught==='spotted'?`The teacher walked right up to your desk and saw your phone. You keep 75% of your stars, but your ×${oldMult} streak is gone.`:caught?`The ${G.L.n.toLowerCase()} teacher snatched your phone. You keep 75% of your stars, but your ×${oldMult} streak is gone.`:`You finished all ${NQ} questions! Streak bonus is now <b>×${save.mult}</b>.`}</p>
+   <div class="grade" style="--gc:${gr.c}"><span>${gr.l}</span></div>
+   <p><b>${Math.round(pct)}%</b> · Grade bonus <b>×${gr.m}</b>${caught?' (caught = automatic F)':''}</p>
+   <p class="pass ${pass?'yes':'no'}">${pass?`PASSED · stars ×1.5 · +${xp} XP`:'FAILED · no XP (need a C to pass)'}</p>
+   ${lvStars?`<div class="lvup">LEVEL UP! You're level ${save.level}<br>+★ ${lvStars.toLocaleString()}${ups.length?`<br><small>Unlocked: ${ups.join(', ')}</small>`:''}</div>`:''}
+   <p class="odds">Level ${save.level} · ${save.xp} / ${need(save.level)} XP</p>
+   <div class="stats"><div>Correct<b>${G.correct} / ${NQ}</b></div><div>Stars earned<b>★ ${got}</b></div><div>Bonus stars<b>★ ${Math.round(G.bonus)}</b></div><div>Photos taken<b>${G.cheats}</b></div></div>
+   ${perfect?`<p><b>${G.correct===NQ?'Perfect test!':''}</b></p>`:''}
+   <p>Total: <b>★ ${Math.floor(save.stars)}</b>${next?` · ${next.n} costs ${next.c.toLocaleString()}`:''}</p>
+   <button class="go" id="again">Next test</button><button class="alt" id="toShop2">Shop</button>`);
+  $('again').onclick=startIntro;$('toShop2').onclick=()=>shop(false);
+}
+
+// shake the screen (and try to buzz the real phone) when suspicion is high
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;let lastBuzz=0;
+function shake(t){
+  const v=G&&G.started&&!G.over?G.sus:0,k=v>40?(v-40)/60:0,w=document.querySelector('.wrap');
+  document.body.style.overflowY=k&&!calm?'clip':'';
+  w.style.transform=k&&!calm?`translate(${(Math.random()-.5)*12*k}px,${(Math.random()-.5)*12*k}px)`:'';
+  if(v>60&&t-lastBuzz>(v>85?500:1000)){lastBuzz=t;try{navigator.vibrate&&navigator.vibrate(Math.round(40+k*160))}catch(e){}}
+}
+function tick(t){
+  const dt=Math.min(.1,(t-last)/1000||0);last=t;
+  if(G&&G.started&&!G.over){
+    const L=G.L;
+    G.wt-=dt;if(G.wt<=0){G.watching=!G.watching&&Math.random()<L.watch*2;G.wt=G.watching?rnd(15,30)/10:rnd(25,55)/10}
+    // patrol: walk over (0-3.5s), stand by your desk (3.5-5.5s), walk back (5.5-8.5s)
+    let pos=0;
+    if(G.pat<0){G.pt-=dt;if(G.pt<=0)G.pat=0}
+    else{G.pat+=dt;const a=G.pat;pos=a<3.5?a/3.5:a<5.5?1:Math.max(0,1-(a-5.5)/3);
+      if(a>=8.5){const b=5*G.L.star*save.mult;G.earned+=b;G.bonus+=b;toast(`Survived the desk check! +★ ${Math.round(b)}`);G.pat=-1;G.pt=G.L.gap*(has('pet')?1.3:1)*(.6+Math.random()*.6);pos=0}}
+    G.pos=pos;const near=pos>=.75;
+    if(G.pat>=0)G.watching=true;
+    // walk toward the camera (you): grow, drift to centre, face fills the view
+    const k=1+pos*1.8,cx=300-100*pos,hy=56+pos*22;
+    $('teacher').setAttribute('transform',`translate(${cx-50*k},${hy-56*k}) scale(${k})`);
+    $('paperHide').style.display=G.watching?'none':'';$('eyesOpen').style.display=G.watching?'':'none';
+    $('watch').textContent=G.pat>=0?(near?'Right next to you!':'Walking over!'):G.watching?'Looking!':'Grading';$('watch').classList.toggle('on',G.watching);
+    if(near&&G.phone){say('Is that a PHONE?!');G.sus=100;drawSus();finish('spotted');requestAnimationFrame(tick);return}
+    if(G.phone)G.sus+=(G.watching?14:5)*L.sus*(G.act.case?.5:1)*dt;
+    else if(G.pencil)G.sus-=(has('steady')?21:14)*dt;
+    G.sus=Math.max(0,G.sus);
+    if(G.loading>0&&G.phone){G.loading-=dt;$('load').style.width=((G.lt-G.loading)/G.lt*100)+'%';if(G.loading<=0){G.loading=0;revealAnswers()}}
+    if(!G.phone&&!G.pencil&&G.sus<1)say('Pick up your pencil…');
+    else if(G.pencil&&!G.phone&&G.pat>=0)say(near?'*sweats* …just writing…':'Footsteps… stay calm.');
+    else if(G.pencil&&!G.phone)say(G.loading>0?'Writing… (answers paused)':'Just a good student, writing…');
+    else if(G.phone&&G.loading<=0&&!$('snap').disabled)say(G.pat>=0?'HIDE IT! Teacher is coming!':G.watching?'Teacher is looking!!':'Quick, snap it!');
+    if(G.sus>=100){G.sus=100;drawSus();finish(true)}
+  }
+  if(G)drawSus();
+  shake(t);
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---- music: tempo, drums and harmony follow how stressed you are ---- */
+let AC=null,master=null,noise=null,nextT=0,step=0,muted=false,st=0;
+const mf=m=>440*2**((m-69)/12);
+function audioStart(){
+  try{
+    if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.3;master.connect(AC.destination);
+      noise=AC.createBuffer(1,AC.sampleRate*.2,AC.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+      setInterval(sched,25)}
+    AC.resume();
+  }catch(e){}
+}
+function stress(){
+  if(!G||!G.started||G.over)return .05;
+  let x=G.sus/100*.85+G.bor/100*.15;if(G.phone)x+=.1;if(G.phone&&G.watching)x+=.2;if(G.loading>0&&G.phone)x+=.05;
+  if(G.pat>=0)x+=G.pos*(G.phone?.6:.25);
+  return Math.min(1,x);
+}
+function tone(type,f,t,len,vol,f2){
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);
+  if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+len);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+len+.02);
+}
+function hat(t,vol){
+  const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();n.buffer=noise;f.type='highpass';f.frequency.value=7000;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+.05);n.connect(f);f.connect(g);g.connect(master);n.start(t);n.stop(t+.06);
+}
+const CALM=[45,41,48,43],TENSE=[45,46,45,44];
+function playStep(k,t,x,dur){
+  const bar=(k>>4)%4,b=k%16,tense=x>.6;
+  const root=(tense?TENSE:CALM)[bar];
+  const third=root+(tense||[0,3].includes(bar)?3:4),fifth=root+(tense&&x>.8?6:7);
+  // bass
+  const bassEvery=x>.7?2:x>.4?4:8;
+  if(b%bassEvery===0)tone(x>.5?'sawtooth':'triangle',mf(root),t,dur*bassEvery*.9,x>.5?.12:.18);
+  // kick
+  if(x>.25&&(b%8===0||(x>.55&&b%4===0)))tone('sine',150,t,.18,.5,45);
+  // snare-ish on backbeat
+  if(x>.45&&(b===4||b===12)){hat(t,.25);tone('triangle',220,t,.08,.12,120)}
+  // hats
+  const hatEvery=x>.85?1:x>.6?2:x>.3?4:0;
+  if(hatEvery&&(hatEvery===4?b%4===2:b%hatEvery===0))hat(t,.06+x*.06);
+  // arpeggio
+  const arpEvery=x>.5?2:4;
+  if(b%arpEvery===0){const seq=[root+12,third+12,fifth+12,third+12+12];const m=seq[(b/arpEvery)%4];
+    tone(x>.75?'square':'triangle',mf(m),t,dur*arpEvery*.8,x>.75?.04:.07);
+    if(x>.75&&b%4===0)tone('square',mf(m+1),t,dur*1.5,.025)}
+  // alarm whine when about to get caught
+  if(x>.85&&b%8===0)tone('sine',mf(81),t,dur*6,.05,mf(84));
+}
+function sched(){
+  if(!AC||muted)return;
+  while(nextT<AC.currentTime+.12){
+    if(nextT<AC.currentTime)nextT=AC.currentTime+.02;
+    st+=(stress()-st)*.12;
+    const dur=60/(86+st*94)/4;
+    playStep(step,nextT,st,dur);nextT+=dur;step=(step+1)%64;
+  }
+}
+try{muted=localStorage.getItem('cheatTestMute')==='1'}catch(e){}
+const mb=$('musicBtn');const mlabel=()=>mb.textContent=muted?'♪ Music off':'♪ Music on';mlabel();
+mb.onclick=()=>{muted=!muted;mlabel();try{localStorage.setItem('cheatTestMute',muted?'1':'0')}catch(e){};if(!muted)audioStart()};
+addEventListener('pointerdown',()=>{if(!muted)audioStart()});
+startIntro();
+}
+</script></body></html>

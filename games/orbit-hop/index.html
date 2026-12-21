@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Hop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful arcade, one-button, cosy space
+   IDEA: a handheld toy with a glowing screen inside a rounded housing
+   PICTURE: the live game canvas, planets spinning, a little blob hopping upward
+   COLOUR and TYPE: deep teal-black space, coral/teal/pink planets, lemon stars; Fredoka
+   LAYOUT: modest title + scores, the game fills the screen, tip line under */
+:root{color-scheme:dark;--bg:#0b1316;--shell:#16252b;--ink:#eef6f3;--mute:#9db5b0;--coral:#ff7a5c;--lemon:#fff3a8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#14262c,var(--bg) 70%);color:var(--ink);font:16px/1.5 Fredoka,system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+main{max-width:520px;margin:0 auto;padding:18px 14px 28px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+h1{margin:0;font-size:36px;line-height:1.05;font-weight:700;letter-spacing:.5px}
+h1 span{display:block;font-size:15px;font-weight:400;color:var(--mute);margin-top:4px}
+.chips{display:flex;gap:8px}
+.chip{background:var(--shell);border-radius:14px;padding:6px 12px;text-align:right;min-width:72px}
+.chip b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.chip small{font-size:13px;color:var(--mute)}
+.shell{background:var(--shell);border-radius:28px;padding:10px;box-shadow:0 20px 50px #0008,inset 0 1px 0 #ffffff14}
+.stage{position:relative;height:min(74vh,700px);min-height:420px;border-radius:20px;overflow:hidden;touch-action:manipulation;cursor:pointer;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.over{position:absolute;inset:0;display:grid;place-items:center;background:#0b1316b3;backdrop-filter:blur(3px);text-align:center;padding:24px}
+.over[hidden]{display:none}
+.over h2{margin:0 0 6px;font-size:40px;line-height:1.05}
+.over p{margin:0 0 18px;color:var(--mute);max-width:30ch}
+.over .big{font-size:52px;font-weight:700;color:var(--lemon);line-height:1;margin-bottom:4px}
+button{font:600 18px Fredoka,system-ui,sans-serif;background:var(--coral);color:#2a0d05;border:0;border-radius:999px;padding:12px 30px;min-height:48px;cursor:pointer;box-shadow:0 6px 0 #b8452c}
+button:active{transform:translateY(3px);box-shadow:0 3px 0 #b8452c}
+button:focus-visible{outline:3px solid var(--lemon);outline-offset:3px}
+.tip{margin:12px 4px 0;color:var(--mute);font-size:14px;text-align:center}
+kbd{font:inherit;background:var(--shell);padding:1px 7px;border-radius:6px;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Orbit Hop<span>Tap to leap. Land on the next planet.</span></h1>
+    <div class="chips">
+      <div class="chip"><small>Score</small><b id="sc">0</b></div>
+      <div class="chip"><small>Best</small><b id="bs">0</b></div>
+    </div>
+  </header>
+  <div class="shell">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="over" id="ov">
+        <div>
+          <div class="big" id="ovBig" hidden></div>
+          <h2 id="ovT">Orbit Hop</h2>
+          <p id="ovP">Your little blob circles a planet. Tap when it faces the next one to jump. Grab stars for bonus points. Miss and you drift off into space.</p>
+          <button id="go">Play</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="tip">Tap, click, or press <kbd>Space</kbd>. Planets spin faster the higher you go.</p>
+</main>
+<script>
+{
+const cv=document.getElementById('cv'),cx=cv.getContext('2d'),stage=document.getElementById('stage');
+const scEl=document.getElementById('sc'),bsEl=document.getElementById('bs'),ov=document.getElementById('ov');
+const ovT=document.getElementById('ovT'),ovP=document.getElementById('ovP'),ovBig=document.getElementById('ovBig'),go=document.getElementById('go');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const VW=400;let VH=600,s=1,dpr=1;
+const COLS=['#ff7a5c','#3cc4b0','#ff9ec7','#b9a3ff','#f2c38b','#7fd1ff'];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let best=0;try{best=+localStorage.getItem('orbitHopBest')||0}catch(e){}
+bsEl.textContent=best;
+
+function resize(){const r=cv.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);s=r.width/VW;VH=r.height/s;}
+const ro=new ResizeObserver(resize);ro.observe(cv);resize();
+
+const bgStars=Array.from({length:140},()=>({x:rnd(0,VW),y:rnd(0,2000),d:rnd(.05,.4),r:rnd(.4,1.6),tw:rnd(0,6)}));
+
+let planets,stars,parts,p,camY,score,maxIdx,state='ready',shake=0,time=0;
+
+function addPlanet(){
+  const n=planets.length,last=planets[n-1];
+  const y=last.y-(150+rnd(0,55)+Math.min(n*1.5,35));
+  let x=last.x+rnd(-1,1)*130;x=Math.max(60,Math.min(VW-60,x));
+  if(Math.abs(x-last.x)<30)x=last.x+(x<VW/2?60:-60);
+  const r=Math.max(17,34-n*.35)+rnd(0,8);
+  const sp=(1.5+Math.min(n*.05,2.1))*(Math.random()<.5?-1:1);
+  const pl={x,y,r,spin:sp,col:COLS[n%COLS.length],ring:Math.random()<.3,cr:[[rnd(-.4,.4),rnd(-.4,.4),rnd(.12,.22)],[rnd(-.5,.5),rnd(-.5,.5),rnd(.08,.15)]]};
+  planets.push(pl);
+  if(Math.random()<.6){const mx=(x+last.x)/2+rnd(-45,45),my=(y+last.y)/2;stars.push({x:Math.max(30,Math.min(VW-30,mx)),y:my,got:false,a:rnd(0,6)});}
+}
+function reset(){
+  planets=[{x:VW/2,y:0,r:38,spin:1.5,col:COLS[0],ring:false,cr:[[.2,-.3,.18],[-.35,.25,.12]]}];
+  stars=[];parts=[];score=0;maxIdx=0;
+  for(let i=0;i<7;i++)addPlanet();
+  p={mode:'orbit',pi:0,a:-Math.PI/2,x:0,y:0,vx:0,vy:0,from:0,t:0};
+  camY=-VH*.7;scEl.textContent=0;
+}
+reset();
+
+let ac=null;
+function beep(f,d,type){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.6,ac.currentTime+d);g.gain.setValueAtTime(.12,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}}
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=rnd(0,6.28),v=rnd(40,160);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rnd(.4,.8),max:.8,col,r:rnd(1.5,3.5)});}}
+
+function start(){reset();state='play';ov.hidden=true;beep(330,.15);}
+function launch(){if(p.mode!=='orbit')return;p.mode='fly';p.from=p.pi;p.t=0;p.vx=Math.cos(p.a)*450;p.vy=Math.sin(p.a)*450;beep(440,.08,'triangle');}
+function die(){
+  state='over';shake=reduce?0:14;burst(p.x,p.y,'#eef6f3',24);beep(160,.4,'sawtooth');
+  const nb=score>best;if(nb){best=score;bsEl.textContent=best;try{localStorage.setItem('orbitHopBest',best)}catch(e){}}
+  setTimeout(()=>{ovBig.hidden=false;ovBig.textContent=score;ovT.textContent=nb&&score>0?'New best!':'Lost in space';
+    ovP.textContent=score<5?'Wait until the arrow points at the next planet, then tap.':'You hopped '+maxIdx+' planet'+(maxIdx===1?'':'s')+' high. Again?';
+    go.textContent='Play again';ov.hidden=false;go.focus({preventScroll:true});},650);
+}
+
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('.over'))return;if(state==='play')launch();});
+go.addEventListener('click',start);
+window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'||e.code==='Enter'){if(e.target===go&&e.code!=='Space')return;e.preventDefault();if(state==='play')launch();else if(e.code!=='Enter'||document.activeElement!==go)start();}});
+
+function update(dt){
+  time+=dt;
+  if(state==='play'){
+    if(p.mode==='orbit'){
+      const pl=planets[p.pi];p.a+=pl.spin*dt;const R=pl.r+10;p.x=pl.x+Math.cos(p.a)*R;p.y=pl.y+Math.sin(p.a)*R;
+    }else{
+      p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+      if(Math.random()<.9)parts.push({x:p.x,y:p.y,vx:rnd(-15,15),vy:rnd(-15,15),life:.45,max:.45,col:'#fff3a8',r:2.4});
+      for(let j=0;j<planets.length;j++){
+        if(j===p.from)continue;const pl=planets[j];
+        if(Math.hypot(p.x-pl.x,p.y-pl.y)<pl.r+10){
+          p.mode='orbit';p.pi=j;p.a=Math.atan2(p.y-pl.y,p.x-pl.x);burst(p.x,p.y,pl.col,14);beep(520+Math.min(score*8,500),.12);
+          if(j>maxIdx){score+=j-maxIdx;maxIdx=j;scEl.textContent=score;}
+          while(planets.length<j+7)addPlanet();break;
+        }
+      }
+      for(const st of stars){if(!st.got&&Math.hypot(p.x-st.x,p.y-st.y)<20){st.got=true;score+=2;scEl.textContent=score;burst(st.x,st.y,'#fff3a8',12);beep(880,.1,'square');}}
+      const sy=p.y-camY;
+      if(p.mode==='fly'&&(p.x<-20||p.x>VW+20||sy>VH+20||sy<-40||p.t>1.6))die();
+    }
+  }
+  const target=p.mode==='orbit'?planets[p.pi].y-VH*.66:Math.min(planets[p.from].y-VH*.66,p.y-VH*.5);
+  camY+=(target-camY)*Math.min(1,dt*(state==='play'?3:1.5));
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.96;q.vy*=.96;q.life-=dt;}
+  parts=parts.filter(q=>q.life>0);
+  if(shake>0)shake=Math.max(0,shake-dt*40);
+}
+
+function starPath(x,y,r,a){cx.beginPath();for(let i=0;i<10;i++){const rr=i%2?r*.45:r,an=a+i*Math.PI/5-Math.PI/2;cx.lineTo(x+Math.cos(an)*rr,y+Math.sin(an)*rr);}cx.closePath();}
+
+function drawPlanet(pl,cur){
+  const {x,y,r}=pl;
+  cx.save();cx.translate(x,y);
+  if(cur){cx.setLineDash([3,6]);cx.strokeStyle='#ffffff30';cx.lineWidth=1.5;cx.beginPath();cx.arc(0,0,r+10,0,6.283);cx.stroke();cx.setLineDash([]);}
+  const glow=cx.createRadialGradient(0,0,r*.8,0,0,r*1.9);glow.addColorStop(0,pl.col+'40');glow.addColorStop(1,pl.col+'00');
+  cx.fillStyle=glow;cx.beginPath();cx.arc(0,0,r*1.9,0,6.283);cx.fill();
+  if(pl.ring){cx.strokeStyle=pl.col+'aa';cx.lineWidth=3;cx.beginPath();cx.ellipse(0,0,r*1.6,r*.45,-.35,Math.PI,6.283);cx.stroke();}
+  const g=cx.createRadialGradient(-r*.35,-r*.4,r*.1,0,0,r);g.addColorStop(0,'#ffffffaa');g.addColorStop(.25,pl.col);g.addColorStop(1,'#00000099');
+  cx.fillStyle=pl.col;cx.beginPath();cx.arc(0,0,r,0,6.283);cx.fill();cx.fillStyle=g;cx.fill();
+  cx.rotate(time*pl.spin*.6);
+  cx.fillStyle='#00000030';for(const c of pl.cr){cx.beginPath();cx.arc(c[0]*r,c[1]*r,c[2]*r,0,6.283);cx.fill();}
+  cx.rotate(-time*pl.spin*.6);
+  if(pl.ring){cx.strokeStyle=pl.col+'dd';cx.lineWidth=3;cx.beginPath();cx.ellipse(0,0,r*1.6,r*.45,-.35,0,Math.PI);cx.stroke();}
+  cx.restore();
+}
+
+function drawBlob(){
+  const a=p.mode==='orbit'?p.a:Math.atan2(p.vy,p.vx);
+  cx.save();cx.translate(p.x,p.y);cx.rotate(a);
+  if(p.mode==='orbit'&&state==='play'){cx.strokeStyle='#fff3a888';cx.lineWidth=2;cx.setLineDash([4,6]);cx.beginPath();cx.moveTo(14,0);cx.lineTo(58,0);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle='#fff3a8aa';cx.beginPath();cx.moveTo(64,0);cx.lineTo(56,-5);cx.lineTo(56,5);cx.fill();}
+  const st=p.mode==='fly'?1.25:1;cx.scale(st,1/st);
+  cx.fillStyle='#0006';cx.beginPath();cx.arc(-2,2,10,0,6.283);cx.fill();
+  const g=cx.createRadialGradient(-3,-4,1,0,0,10);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#d9efe9');
+  cx.fillStyle=g;cx.beginPath();cx.arc(0,0,10,0,6.283);cx.fill();
+  cx.fillStyle='#16252b';cx.beginPath();cx.arc(4,-3.5,1.9,0,6.283);cx.arc(4,3.5,1.9,0,6.283);cx.fill();
+  cx.fillStyle='#ff9ec7aa';cx.beginPath();cx.arc(1,-6.5,1.6,0,6.283);cx.arc(1,6.5,1.6,0,6.283);cx.fill();
+  cx.restore();
+}
+
+function draw(){
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  const W=cv.width/dpr,H=cv.height/dpr;
+  const bg=cx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0a1a1f');bg.addColorStop(1,'#10242a');
+  cx.fillStyle=bg;cx.fillRect(0,0,W,H);
+  cx.scale(s,s);
+  const sh=shake?[rnd(-shake,shake),rnd(-shake,shake)]:[0,0];
+  for(const b of bgStars){const yy=((b.y-camY*b.d)%VH+VH)%VH;cx.globalAlpha=.35+.35*Math.sin(time*1.5+b.tw);cx.fillStyle='#e8fff8';cx.fillRect(b.x,yy,b.r,b.r);}
+  cx.globalAlpha=1;
+  cx.translate(sh[0],-camY+sh[1]);
+  for(let i=0;i<planets.length;i++){const pl=planets[i];if(pl.y-camY>-80&&pl.y-camY<VH+80)drawPlanet(pl,state==='play'&&p.mode==='orbit'&&i===p.pi);}
+  for(const st of stars){if(st.got)continue;const sc=1+.12*Math.sin(time*4+st.a);cx.fillStyle='#fff3a822';cx.beginPath();cx.arc(st.x,st.y,16,0,6.283);cx.fill();cx.fillStyle='#fff3a8';starPath(st.x,st.y,9*sc,time*1.2+st.a);cx.fill();}
+  for(const q of parts){cx.globalAlpha=Math.max(0,q.life/q.max);cx.fillStyle=q.col;cx.beginPath();cx.arc(q.x,q.y,q.r,0,6.283);cx.fill();}
+  cx.globalAlpha=1;
+  if(state!=='over')drawBlob();
+}
+
+let last=performance.now();
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

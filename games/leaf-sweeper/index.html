@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leaf Sweeper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: cheerful, cosy autumn afternoon, chunky toy-like
+IDEA: a backyard seen from above, housed in a wooden garden-shed shop board
+PICTURE: the playable lawn itself — falling leaves, trees, a kid with a rake, a wheelie bin
+COLOUR and TYPE: lawn green, deep bark brown housing, pumpkin orange accent; Fredoka throughout
+LAYOUT: title strip, lawn left + shop right; below 820px the shop stacks under the lawn
+*/
+:root{color-scheme:light dark;--bg:light-dark(#f6ead8,#1d130d);--ink:light-dark(#2b1a10,#f6ead8);--shed:light-dark(#5a3520,#2c1a10);--shed2:light-dark(#6d4329,#3a2416);--card:light-dark(#fff8ee,#4a2f1d);--cardink:light-dark(#2b1a10,#fbeedd);--muted:light-dark(#7a5a44,#cdb39b);--acc:#f07a1a;--acc2:#ffc94a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,12px)}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
+h1{font-size:clamp(30px,4.5vw,46px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+.tip{margin:0;color:var(--muted);font-size:15px;max-width:52ch}
+.game{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;background:var(--shed);padding:12px;border-radius:22px;box-shadow:0 10px 30px rgba(40,20,5,.25)}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#5d9b3a;touch-action:none}
+canvas{display:block;width:100%;aspect-ratio:900/560;cursor:crosshair}
+.hud{position:absolute;left:10px;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+.pill{background:rgba(30,16,6,.72);color:#fff3e0;border-radius:999px;padding:5px 13px;font-weight:600;font-size:15px;white-space:nowrap;backdrop-filter:blur(3px)}
+.pill b{color:var(--acc2)}
+.pill.full{background:var(--acc);color:#fff}
+.shop{display:flex;flex-direction:column;gap:8px;max-height:min(70vh,640px);overflow:auto;padding-right:2px}
+.shop h2{font-size:20px;margin:2px 4px 2px;color:#fbeedd;display:flex;justify-content:space-between;align-items:baseline}
+.shop h2 span{font-size:15px;color:var(--acc2)}
+.up{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);color:var(--cardink);border:0;border-radius:14px;padding:9px 11px;text-align:left;font:inherit;cursor:pointer;min-height:58px;transition:transform .08s}
+.up:hover:not(:disabled){transform:translateY(-1px)}
+.up:active:not(:disabled){transform:scale(.98)}
+.up:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.up:disabled{opacity:.5;cursor:not-allowed}
+.up svg{width:44px;height:44px}
+.up .n{font-weight:600;font-size:16px;line-height:1.2}
+.up .d{font-size:13px;color:var(--muted);line-height:1.3}
+.up .c{font-weight:700;background:var(--acc);color:#fff;border-radius:10px;padding:4px 9px;white-space:nowrap;font-size:15px}
+.up.max .c{background:#6a9b3d}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;color:#e6cfb6;font-size:13px}
+.foot button{font:inherit;font-size:14px;background:var(--shed2);color:#fbeedd;border:0;border-radius:10px;padding:8px 12px;min-height:40px;cursor:pointer}
+.foot button:focus-visible{outline:3px solid var(--acc2)}
+@media(max-width:820px){.game{grid-template-columns:minmax(0,1fr)}.shop{max-height:none}}
+@media(max-width:480px){.pill{font-size:13px;padding:4px 10px}.game{padding:8px;border-radius:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Leaf Sweeper</h1>
+    <p class="tip">Move your mouse, drag your finger or use the arrow keys to rake. Fill your bag, walk to the bin to cash in, then buy upgrades.</p>
+  </header>
+  <div class="game">
+    <div class="stage">
+      <canvas id="cv" width="900" height="560" aria-label="Backyard lawn with falling leaves"></canvas>
+      <div class="hud">
+        <span class="pill">Money <b id="money">$0</b></span>
+        <span class="pill" id="bagPill">Bag <b id="bag">0/10</b></span>
+        <span class="pill">Binned <b id="binned">0</b></span>
+      </div>
+    </div>
+    <aside class="shop">
+      <h2>Garden shop <span id="money2">$0</span></h2>
+      <div id="ups"></div>
+      <div class="foot"><span>Progress saves in this browser</span><button id="reset">Reset game</button></div>
+    </aside>
+  </div>
+</div>
+<script>
+{
+const W=900,H=560,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const BIN={x:W-72,y:H-78};
+const TREES=[{x:70,y:30,s:1.1},{x:830,y:40,s:1.15},{x:330,y:20,s:.95},{x:590,y:28,s:1},{x:200,y:10,s:.8},{x:720,y:6,s:.8},{x:460,y:4,s:.75},{x:40,y:250,s:.9}];
+const TREE_COL=['#d9481c','#f08a1d','#c7331f','#e9b329','#b5521b','#e56a1f','#d9481c','#f0a020'];
+const LEAF_COL=['#e0521e','#f08a1d','#c7331f','#e9b329','#b5521b','#f2a93b','#9c3a17'];
+const UPS=[
+ {k:'rake',n:'Wider rake',d:l=>`Grab radius ${rad(l)} → ${rad(l+1)}`,b:10,g:1.5,max:20,ic:'rake'},
+ {k:'bag',n:'Bigger bag',d:l=>`Holds ${cap(l)} → ${cap(l+1)} leaves`,b:15,g:1.55,max:25,ic:'bag'},
+ {k:'speed',n:'Running shoes',d:l=>`Speed ${spd(l)} → ${spd(l+1)}`,b:12,g:1.6,max:10,ic:'shoe'},
+ {k:'trees',n:'Plant a tree',d:l=>`${nTrees(l)} → ${nTrees(l+1)} trees, more leaves`,b:25,g:1.7,max:6,ic:'tree'},
+ {k:'value',n:'Compost deal',d:l=>`$${val(l)} → $${val(l+1)} per leaf`,b:40,g:1.65,max:30,ic:'coin'},
+ {k:'gold',n:'Golden leaves',d:l=>`Gold chance ${Math.round(gch(l)*100)}% → ${Math.round(gch(l+1)*100)}% (×10 value)`,b:60,g:1.6,max:15,ic:'gold'},
+ {k:'helper',n:'Hire a helper',d:l=>`${l} → ${l+1} helpers rake for you`,b:100,g:1.9,max:8,ic:'kid'},
+ {k:'wind',n:'Windy weather',d:l=>`Leaves fall ${Math.round(wnd(l)*100)}% → ${Math.round(wnd(l+1)*100)}% faster`,b:80,g:1.7,max:10,ic:'wind'}
+];
+const rad=l=>34+10*l, cap=l=>10+6*l, spd=l=>170+28*l, nTrees=l=>2+l, val=l=>1+l, gch=l=>Math.min(.45,.03*l), wnd=l=>1+.25*l;
+const fresh=()=>({money:0,binned:0,lv:Object.fromEntries(UPS.map(u=>[u.k,0]))});
+let S=fresh();
+try{const s=JSON.parse(localStorage.getItem('leafSweeper')||'null');if(s&&s.lv){S={...fresh(),...s,lv:{...fresh().lv,...s.lv}}}}catch(e){}
+const save=()=>{try{localStorage.setItem('leafSweeper',JSON.stringify(S))}catch(e){}};
+const cost=u=>Math.round(u.b*Math.pow(u.g,S.lv[u.k]));
+const fmt=n=>n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(1)+'k':Math.floor(n).toLocaleString();
+
+let leaves=[],floats=[],sparks=[],spawnAcc=0;
+const P={x:W/2,y:H/2+60,count:0,worth:0,face:0,swing:0,moving:false};
+let helpers=[];
+const syncHelpers=()=>{while(helpers.length<S.lv.helper)helpers.push({x:BIN.x-40,y:BIN.y-30,count:0,worth:0,face:Math.PI,tgt:null,swing:0,col:['#3d7fd9','#9b4fd1','#e04a7a','#2aa39a','#d9a21c','#5b6bd9','#c94a2a','#3aa04a'][helpers.length%8]})};
+syncHelpers();
+
+function spawnLeaf(){
+  const t=TREES[Math.floor(Math.random()*Math.min(nTrees(S.lv.trees),TREES.length))];
+  const a=Math.random()*Math.PI*2,d=40+Math.random()*190;
+  const tx=Math.max(20,Math.min(W-20,t.x+Math.cos(a)*d)),ty=Math.max(90,Math.min(H-20,t.y+90+Math.abs(Math.sin(a))*d));
+  const gold=Math.random()<gch(S.lv.gold);
+  leaves.push({sx:t.x+(Math.random()-.5)*80*t.s,sy:t.y+(Math.random()*40),x:0,y:0,tx,ty,f:0,fs:.35+Math.random()*.3,r:7+Math.random()*4,rot:Math.random()*6.28,vr:(Math.random()-.5)*6,c:LEAF_COL[Math.floor(Math.random()*LEAF_COL.length)],gold,ph:Math.random()*6});
+}
+for(let i=0;i<25;i++){spawnLeaf();leaves[i].f=1}
+
+// input
+let ptr=null;const keys={};
+const toWorld=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}};
+cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)ptr=toWorld(e)});
+cv.addEventListener('pointerdown',e=>{ptr=toWorld(e);cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')ptr=null});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)){keys[k]=1;ptr=null;if(k.startsWith('arrow'))e.preventDefault()}});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
+
+function collect(who,c){
+  const r=who===P?rad(S.lv.rake):26;
+  const hx=who.x+Math.cos(who.face)*r*.45,hy=who.y+Math.sin(who.face)*r*.45;
+  for(let i=leaves.length-1;i>=0&&who.count<c;i--){const l=leaves[i];if(l.f<1)continue;
+    if((l.x-hx)**2+(l.y-hy)**2<r*r){who.count++;who.worth+=val(S.lv.value)*(l.gold?10:1);
+      if(l.gold)for(let j=0;j<6;j++)sparks.push({x:l.x,y:l.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,t:.5});
+      leaves.splice(i,1)}}
+}
+function dump(who){
+  if(!who.count)return;
+  S.money+=who.worth;S.binned+=who.count;
+  floats.push({x:BIN.x,y:BIN.y-50,t:1.2,txt:'+$'+fmt(who.worth),big:who===P});
+  who.count=0;who.worth=0;
+}
+const near=(a,b,d)=>(a.x-b.x)**2+(a.y-b.y)**2<d*d;
+
+function update(dt){
+  // spawn
+  const maxL=70+30*S.lv.trees;
+  spawnAcc+=dt*(1.4+.7*S.lv.trees)*wnd(S.lv.wind);
+  while(spawnAcc>1){spawnAcc--;if(leaves.length<maxL)spawnLeaf()}
+  for(const l of leaves){if(l.f<1){l.f=Math.min(1,l.f+dt*l.fs*wnd(S.lv.wind)*.8);const e=l.f;
+    l.x=l.sx+(l.tx-l.sx)*e+Math.sin(e*9+l.ph)*22*(1-e);l.y=l.sy+(l.ty-l.sy)*e;l.rot+=l.vr*dt}else{l.x=l.tx;l.y=l.ty}}
+  // player
+  let dx=0,dy=0;
+  if(keys.arrowleft||keys.a)dx--;if(keys.arrowright||keys.d)dx++;if(keys.arrowup||keys.w)dy--;if(keys.arrowdown||keys.s)dy++;
+  if(!dx&&!dy&&ptr){dx=ptr.x-P.x;dy=ptr.y-P.y;if(dx*dx+dy*dy<64){dx=dy=0}}
+  const m=Math.hypot(dx,dy);P.moving=m>0;
+  if(m){const s=spd(S.lv.speed)*dt;const st=ptr&&!keys.arrowleft?Math.min(s,m):s;P.x+=dx/m*st;P.y+=dy/m*st;P.face=Math.atan2(dy,dx);P.swing+=dt*12}
+  P.x=Math.max(16,Math.min(W-16,P.x));P.y=Math.max(70,Math.min(H-16,P.y));
+  collect(P,cap(S.lv.bag));
+  if(near(P,BIN,58))dump(P);
+  // helpers
+  for(const h of helpers){
+    if(h.count>=5||(!h.tgt&&h.count&&!leaves.some(l=>l.f>=1))){h.tgt=BIN}
+    else if(!h.tgt||(h.tgt!==BIN&&!leaves.includes(h.tgt))){let best=null,bd=1e9;for(const l of leaves){if(l.f<1)continue;const d=(l.x-h.x)**2+(l.y-h.y)**2;if(d<bd&&!helpers.some(o=>o!==h&&o.tgt===l)){bd=d;best=l}}h.tgt=best}
+    if(h.tgt){const ddx=h.tgt.x-h.x,ddy=h.tgt.y-h.y,dd=Math.hypot(ddx,ddy);if(dd>4){const s=Math.min(dd,95*dt);h.x+=ddx/dd*s;h.y+=ddy/dd*s;h.face=Math.atan2(ddy,ddx);h.swing+=dt*10}}
+    collect(h,5);
+    if(h.tgt===BIN&&near(h,BIN,50)){dump(h);h.tgt=null}
+  }
+  for(const f of floats){f.t-=dt;f.y-=dt*40}floats=floats.filter(f=>f.t>0);
+  for(const s of sparks){s.t-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt}sparks=sparks.filter(s=>s.t>0);
+}
+
+// drawing
+function drawLawn(){
+  ctx.fillStyle='#5d9b3a';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#66a640';for(let x=0;x<W;x+=90)ctx.fillRect(x,0,45,H);
+  ctx.fillStyle='rgba(40,80,20,.18)';for(let i=0;i<70;i++){const x=(i*137)%W,y=(i*251)%H;ctx.fillRect(x,y,2,6)}
+  // fence
+  ctx.fillStyle='#c79a6a';ctx.fillRect(0,0,W,14);for(let x=6;x<W;x+=26){ctx.fillStyle='#b7875a';ctx.fillRect(x,0,16,22)}
+}
+function drawTree(t,c,i){
+  ctx.fillStyle='rgba(20,40,10,.25)';ctx.beginPath();ctx.ellipse(t.x+16,t.y+70*t.s,80*t.s,40*t.s,0,0,7);ctx.fill();
+  ctx.fillStyle='#6b4226';ctx.fillRect(t.x-8*t.s,t.y,16*t.s,60*t.s);
+  const blobs=[[0,0,62],[-44,10,40],[44,8,42],[-20,-26,40],[24,-24,38],[0,28,40]];
+  for(const[bx,by,br]of blobs){ctx.fillStyle=c;ctx.beginPath();ctx.arc(t.x+bx*t.s,t.y+by*t.s,br*t.s,0,7);ctx.fill()}
+  ctx.fillStyle='rgba(255,230,150,.28)';for(const[bx,by,br]of blobs){ctx.beginPath();ctx.arc(t.x+(bx-br*.3)*t.s,t.y+(by-br*.3)*t.s,br*.45*t.s,0,7);ctx.fill()}
+  ctx.fillStyle='rgba(80,20,0,.18)';ctx.beginPath();ctx.arc(t.x+20*t.s,t.y+20*t.s,34*t.s,0,7);ctx.fill();
+}
+function drawLeaf(l){
+  ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.rot);const r=l.r*(l.f<1?1.15:1);
+  if(l.f>=1){ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(2,3,r,r*.55,0,0,7);ctx.fill()}
+  ctx.fillStyle=l.gold?'#ffd23f':l.c;ctx.beginPath();ctx.moveTo(-r,0);ctx.quadraticCurveTo(0,-r*.85,r,0);ctx.quadraticCurveTo(0,r*.85,-r,0);ctx.fill();
+  ctx.strokeStyle=l.gold?'#fff6c2':'rgba(60,20,0,.45)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-r-3,0);ctx.lineTo(r*.8,0);ctx.stroke();
+  ctx.restore();
+  if(l.gold&&l.f>=1){const a=.5+.5*Math.sin(performance.now()/200+l.ph);ctx.fillStyle=`rgba(255,250,200,${a})`;ctx.beginPath();ctx.arc(l.x-3,l.y-4,2,0,7);ctx.fill()}
+}
+function drawBin(){
+  const full=P.count>=cap(S.lv.bag);
+  if(full){const p=.5+.5*Math.sin(performance.now()/180);ctx.strokeStyle=`rgba(255,201,74,${.4+.5*p})`;ctx.lineWidth=5;ctx.beginPath();ctx.arc(BIN.x,BIN.y,58+p*6,0,7);ctx.stroke()}
+  const x=BIN.x-30,y=BIN.y-40;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(BIN.x+6,BIN.y+38,36,10,0,0,7);ctx.fill();
+  ctx.fillStyle='#2f6b34';ctx.beginPath();ctx.moveTo(x,y+10);ctx.lineTo(x+60,y+10);ctx.lineTo(x+54,y+76);ctx.lineTo(x+6,y+76);ctx.fill();
+  ctx.fillStyle='#3d8a43';ctx.fillRect(x+8,y+16,8,54);
+  ctx.fillStyle='#24552a';ctx.fillRect(x-4,y,68,13);ctx.fillStyle='#1b4020';ctx.fillRect(x+22,y-5,20,6);
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(x+10,y+78,6,0,7);ctx.arc(x+50,y+78,6,0,7);ctx.fill();
+  ctx.fillStyle='#e9f5df';ctx.font='600 13px Fredoka,sans-serif';ctx.textAlign='center';ctx.fillText('LEAVES',BIN.x,BIN.y+8);
+}
+function drawKid(k,col,big,cnt,capacity){
+  const s=big?1:.8;ctx.save();ctx.translate(k.x,k.y);
+  ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(3,6,16*s,9*s,0,0,7);ctx.fill();
+  // rake
+  const sw=Math.sin(k.swing)*.35,a=k.face+sw,L=(big?rad(S.lv.rake)*.55+14:30);
+  const ex=Math.cos(a)*L,ey=Math.sin(a)*L,px=-Math.sin(a),py=Math.cos(a),hw=big?Math.min(30,8+rad(S.lv.rake)*.25):10;
+  ctx.strokeStyle='#a0703f';ctx.lineWidth=3.5*s;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(ex,ey);ctx.stroke();
+  ctx.strokeStyle='#8a8f96';ctx.lineWidth=3*s;ctx.beginPath();ctx.moveTo(ex-px*hw,ey-py*hw);ctx.lineTo(ex+px*hw,ey+py*hw);ctx.stroke();
+  ctx.lineWidth=1.6;for(let i=-hw;i<=hw;i+=5){ctx.beginPath();ctx.moveTo(ex+px*i,ey+py*i);ctx.lineTo(ex+px*i+Math.cos(a)*6,ey+py*i+Math.sin(a)*6);ctx.stroke()}
+  // bag on back
+  const fill=capacity?cnt/capacity:0,bx=-Math.cos(k.face)*12*s,by=-Math.sin(k.face)*12*s,br=(6+fill*8)*s;
+  ctx.fillStyle='#d8c39a';ctx.beginPath();ctx.arc(bx,by,br,0,7);ctx.fill();if(fill>0){ctx.fillStyle='#e0521e';ctx.beginPath();ctx.arc(bx,by-br*.3,br*.5,0,7);ctx.fill()}
+  // body + head
+  ctx.fillStyle=col;ctx.beginPath();ctx.arc(0,0,13*s,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(-4*s,-4*s,6*s,0,7);ctx.fill();
+  ctx.fillStyle='#f3c39b';ctx.beginPath();ctx.arc(Math.cos(k.face)*3,Math.sin(k.face)*3,8*s,0,7);ctx.fill();
+  ctx.fillStyle=big?'#2f5fa8':'#333';ctx.beginPath();ctx.arc(Math.cos(k.face)*1,Math.sin(k.face)*1,7*s,k.face+1.7,k.face+4.6);ctx.fill();
+  ctx.restore();
+}
+function draw(){
+  drawLawn();
+  for(const l of leaves)if(l.f>=1)drawLeaf(l);
+  drawBin();
+  for(const h of helpers)drawKid(h,h.col,false,h.count,5);
+  drawKid(P,'#f07a1a',true,P.count,cap(S.lv.bag));
+  if(!ptr&&!P.moving){}
+  // rake radius hint
+  ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=2;ctx.setLineDash([5,6]);ctx.beginPath();ctx.arc(P.x+Math.cos(P.face)*rad(S.lv.rake)*.45,P.y+Math.sin(P.face)*rad(S.lv.rake)*.45,rad(S.lv.rake),0,7);ctx.stroke();ctx.setLineDash([]);
+  const n=Math.min(nTrees(S.lv.trees),TREES.length);for(let i=0;i<n;i++)drawTree(TREES[i],TREE_COL[i],i);
+  for(const l of leaves)if(l.f<1)drawLeaf(l);
+  for(const s of sparks){ctx.fillStyle=`rgba(255,240,150,${s.t*2})`;ctx.fillRect(s.x,s.y,3,3)}
+  ctx.textAlign='center';
+  for(const f of floats){ctx.globalAlpha=Math.min(1,f.t*1.5);ctx.font=`700 ${f.big?26:18}px Fredoka,sans-serif`;ctx.lineWidth=4;ctx.strokeStyle='#3a1d08';ctx.strokeText(f.txt,f.x,f.y);ctx.fillStyle='#ffd23f';ctx.fillText(f.txt,f.x,f.y);ctx.globalAlpha=1}
+  if(P.count>=cap(S.lv.bag)){ctx.font='600 16px Fredoka,sans-serif';ctx.lineWidth=4;ctx.strokeStyle='#3a1d08';ctx.strokeText('Bag full! Take it to the bin',P.x,P.y-30);ctx.fillStyle='#fff';ctx.fillText('Bag full! Take it to the bin',P.x,P.y-30)}
+}
+
+// shop
+const ICONS={
+ rake:'<rect x="20" y="6" width="4" height="26" rx="2" fill="#a0703f"/><rect x="8" y="30" width="28" height="5" rx="2" fill="#8a8f96"/><path d="M10 35v6M15 35v6M20 35v6M25 35v6M30 35v6M34 35v6" stroke="#8a8f96" stroke-width="2"/>',
+ bag:'<path d="M10 16h24l3 24H7z" fill="#d8c39a"/><path d="M15 16a7 7 0 0 1 14 0" stroke="#8a6a3e" stroke-width="3" fill="none"/><circle cx="22" cy="26" r="5" fill="#e0521e"/>',
+ shoe:'<path d="M6 30c4-1 8-8 10-14l8 4c2 4 8 6 14 7 2 1 2 6 0 7H8c-3 0-4-3-2-4z" fill="#f07a1a"/><rect x="6" y="34" width="32" height="4" rx="2" fill="#fff"/>',
+ tree:'<rect x="19" y="26" width="6" height="14" fill="#6b4226"/><circle cx="22" cy="18" r="13" fill="#e56a1f"/><circle cx="17" cy="14" r="5" fill="#f5b04a"/>',
+ coin:'<circle cx="22" cy="22" r="15" fill="#e9b329"/><circle cx="22" cy="22" r="11" fill="#ffd23f"/><text x="22" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#9c6a0a" font-family="Fredoka">$</text>',
+ gold:'<path d="M6 22Q22 4 38 22Q22 40 6 22z" fill="#ffd23f"/><path d="M4 22h30" stroke="#fff6c2" stroke-width="2"/><circle cx="30" cy="12" r="2.5" fill="#fff"/>',
+ kid:'<circle cx="22" cy="26" r="12" fill="#3d7fd9"/><circle cx="22" cy="14" r="8" fill="#f3c39b"/><path d="M14 13a8 8 0 0 1 16 0z" fill="#333"/>',
+ wind:'<path d="M6 16h20a5 5 0 1 0-5-5M6 24h28a5 5 0 1 1-5 5M6 32h14" stroke="#7aa7c7" stroke-width="3.5" fill="none" stroke-linecap="round"/>'
+};
+const upsEl=document.getElementById('ups');
+function renderShop(){
+  upsEl.innerHTML=UPS.map(u=>{const l=S.lv[u.k],mx=l>=u.max;return `<button class="up${mx?' max':''}" data-k="${u.k}" style="margin-bottom:8px;width:100%"><svg viewBox="0 0 44 44" aria-hidden="true">${ICONS[u.ic]}</svg><span><span class="n">${u.n} <small style="color:var(--muted)">Lv ${l}</small></span><br><span class="d">${mx?'Fully upgraded':u.d(l)}</span></span><span class="c">${mx?'Max':'$'+fmt(cost(u))}</span></button>`}).join('');
+  refresh();
+}
+function refresh(){
+  for(const b of upsEl.children){const u=UPS.find(x=>x.k===b.dataset.k);b.disabled=S.lv[u.k]>=u.max||S.money<cost(u)}
+}
+upsEl.addEventListener('click',e=>{const b=e.target.closest('.up');if(!b)return;const u=UPS.find(x=>x.k===b.dataset.k);const c=cost(u);
+  if(S.lv[u.k]<u.max&&S.money>=c){S.money-=c;S.lv[u.k]++;syncHelpers();renderShop();save();const nb=upsEl.querySelector(`[data-k="${u.k}"]`);nb&&nb.focus()}});
+const resetBtn=document.getElementById('reset');let armed=0;
+resetBtn.addEventListener('click',()=>{if(!armed){armed=1;resetBtn.textContent='Tap again to reset';setTimeout(()=>{armed=0;resetBtn.textContent='Reset game'},3000);return}
+  S=fresh();helpers=[];P.count=P.worth=0;leaves=[];save();renderShop();armed=0;resetBtn.textContent='Reset game'});
+
+const $m=document.getElementById('money'),$m2=document.getElementById('money2'),$b=document.getElementById('bag'),$bp=document.getElementById('bagPill'),$bn=document.getElementById('binned');
+let last=performance.now(),uiT=0,saveT=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  update(dt);draw();
+  uiT+=dt;saveT+=dt;
+  if(uiT>.15){uiT=0;$m.textContent=$m2.textContent='$'+fmt(S.money);const c=cap(S.lv.bag);$b.textContent=P.count+'/'+c;$bp.classList.toggle('full',P.count>=c);$bn.textContent=fmt(S.binned);refresh()}
+  if(saveT>5){saveT=0;save()}
+  requestAnimationFrame(loop);
+}
+renderShop();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

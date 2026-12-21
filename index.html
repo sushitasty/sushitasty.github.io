@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sushitasty's games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --indigo: #22306a;   /* noren curtain */
+    --ink:    #16182a;
+    --plate:  #fbfbf8;
+    --muted:  #2e1d0e;   /* readable on the wood */
+    --skin:   #f2c6a2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink);
+    font-family: "Zen Kaku Gothic New", system-ui, sans-serif; font-size: 17px; line-height: 1.5;
+    /* Wooden floor: plank seams, fine grain, and alternating plank tones */
+    background-color: #b98552;
+    background-image:
+      repeating-linear-gradient(180deg, transparent 0 62px, rgba(58,30,10,.45) 62px 64px),
+      repeating-linear-gradient(180deg, rgba(255,240,220,.05) 0 2px, transparent 2px 7px, rgba(70,35,10,.06) 7px 8px, transparent 8px 13px),
+      repeating-linear-gradient(180deg, #bd8a56 0 64px, #ab7848 64px 128px, #c39160 128px 192px, #b2804f 192px 256px);
+  }
+  .display { font-family: "Dela Gothic One", sans-serif; font-weight: 400; }
+
+  /* Noren curtain header */
+  .noren { background: var(--indigo); color: #fff; padding: 14px 20px 0; text-align: center; }
+  .noren h1 { margin: 0; font-size: clamp(2.2rem, 5.5vw, 3.6rem); line-height: 1; letter-spacing: -.01em; }
+  .noren p { margin: 4px 0 0; font-size: 1rem; opacity: .85; }
+  .flaps { display: flex; gap: 5px; margin: 0 -20px -22px; height: 22px; position: relative; top: 22px; }
+  .flaps span { flex: 1; background: var(--indigo); border-radius: 0 0 3px 3px; box-shadow: inset 0 -6px 0 rgba(0,0,0,.18), 0 4px 0 rgba(40,20,5,.25); }
+
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
+
+  /* Plate chart (filters) */
+  .bar { margin: 34px 0 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; }
+  .chart { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+  .chart h2 { font-size: 1.1rem; margin: 0 4px 0 0; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 3px 4px;
+          font: inherit; color: var(--ink); cursor: pointer; border-bottom: 3px solid transparent; }
+  .chip svg { width: 34px; height: 30px; filter: drop-shadow(0 2px 0 rgba(0,0,0,.2)); }
+  .chip small { color: var(--muted); }
+  .chip[aria-pressed="true"] { border-bottom-color: var(--ink); font-weight: 700; }
+  #all { --c: var(--ink); }
+  
+
+  .speed { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .speed input { width: 180px; accent-color: var(--ink); }
+  .speed output { font-weight: 400; color: var(--muted); min-width: 4.5em; }
+
+  /* Conveyor */
+  #line { position: relative; overflow: hidden; }
+  #line svg.track { position: absolute; inset: 0; overflow: visible; }
+  .belt-edge  { fill: none; stroke: #0c0c10; }
+  .belt-top   { fill: none; stroke: #1d1d23; }
+  .belt-slats { fill: none; stroke: #28282f; }
+
+  .plate { position: absolute; left: 0; top: 0; width: var(--p); height: var(--p); padding: calc(var(--p) * .075);
+           border: 0; border-radius: 50%; background: var(--rim); cursor: grab; color: var(--ink);
+           box-shadow: 0 0 0 3px #e9e9e4, 0 6px 0 3px rgba(0,0,0,.5); will-change: transform; transition: opacity .3s, filter .3s; }
+  .plate svg, .big svg { display: block; width: 100%; height: 100%; }
+  .plate.dim { opacity: .28; filter: grayscale(.8); }
+  .plate:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
+  .plate.gone { visibility: hidden; }
+
+  /* Secret dot on the i */
+  .i { position: relative; display: inline-block; }
+  #dot { position: absolute; left: 50%; top: .04em; transform: translateX(-50%); width: .26em; height: .26em;
+         border-radius: 50%; border: 0; padding: 0; background: #fff; color: var(--indigo); cursor: pointer;
+         font-size: inherit; display: grid; place-items: center; }
+  #dot span { font: 700 max(5px, .075em)/1 "Zen Kaku Gothic New", sans-serif; letter-spacing: 0; }
+  #dot:hover { background: #ffe9a8; }
+  #dot:focus-visible { outline: 2px solid #ffe9a8; outline-offset: 2px; }
+
+  /* Plate hunt */
+  dialog.hunt { border: 3px solid var(--ink); border-radius: 12px; padding: 22px 24px; max-width: 420px; width: calc(100% - 32px);
+                background: var(--plate); color: var(--ink); box-shadow: 0 8px 0 rgba(0,0,0,.25); }
+  dialog.hunt::backdrop { background: rgba(22,24,42,.55); }
+  dialog.hunt h2 { margin: 0 0 8px; font-size: 1.5rem; }
+  dialog.hunt p { margin: 0 0 6px; }
+  .goal { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; font-weight: 700; margin: 12px 0 4px; }
+  .goal svg { width: 46px; height: 40px; }
+  .goal .letter { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #fff;
+                  box-shadow: inset 0 0 0 5px #d6332c; font-family: "Dela Gothic One", sans-serif; font-size: 1.4rem; }
+  .hunt .actions button { font: inherit; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  .hunt .go { background: #d6332c; color: #fff; border: 2px solid #d6332c; font-weight: 700; }
+  .hunt .alt { background: none; border: 2px solid var(--ink); }
+  #hud { position: fixed; top: 10px; right: 10px; z-index: 20; display: none; align-items: center; gap: 14px;
+         background: var(--plate); border: 3px solid var(--ink); border-radius: 999px; padding: 6px 8px 6px 16px;
+         box-shadow: 0 4px 0 rgba(0,0,0,.25); font-weight: 700; }
+  #hud.on { display: flex; }
+  #hud-goal { display: flex; align-items: center; gap: 6px; font-size: 1.1rem; }
+  #hud-goal svg { width: 34px; height: 30px; }
+  #hud-count { font-weight: 400; }
+  #hud.flash { animation: flash .6s; }
+  @keyframes flash { 0% { background: #ffd34d; } 100% { background: var(--plate); } }
+  #hud .time { font-variant-numeric: tabular-nums; min-width: 4.2em; }
+  #hud button { font: inherit; font-weight: 400; border: 2px solid var(--ink); background: none; border-radius: 999px; padding: 3px 12px; cursor: pointer; }
+  .plate.found { box-shadow: 0 0 0 4px #ffd34d, 0 0 0 7px var(--ink), 0 6px 0 3px rgba(0,0,0,.5); }
+  .plate.found::after { content: "✓"; position: absolute; right: -4px; top: -4px; width: 30%; height: 30%; border-radius: 50%;
+                        background: #2f9a5c; color: #fff; display: grid; place-items: center; font-weight: 700;
+                        font-size: calc(var(--p) * .16); border: 2px solid #fff; }
+  .plate.wrong svg { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-6%); } 50% { transform: translateX(6%); } 75% { transform: translateX(-4%); } }
+  .chip:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Carved lettering */
+  .carve text { font-family: "Dela Gothic One", "Arial Black", sans-serif; font-weight: 900; letter-spacing: .01em; }
+  .carve .lo { fill: #ffffff; }
+  .carve .hi { fill: #000000; }
+  .carve .mid { fill: #1e1e1b; }
+
+  /* Held plate */
+  #held { position: fixed; left: 50%; bottom: 0; width: min(660px, calc(100% - 20px));
+          display: flex; align-items: flex-end; gap: 18px; z-index: 10;
+          transform: translate(-50%, 110%); transition: transform .35s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+  #held.on { transform: translate(-50%, 0); pointer-events: auto; }
+  .hand { position: relative; width: 250px; height: 250px; flex: none; }
+  .hand svg.layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hand .big { position: absolute; left: 10px; top: 0; width: 200px; height: 200px; padding: 15px;
+               border-radius: 50%; background: var(--rim); box-shadow: 0 0 0 3px #e9e9e4, 0 8px 0 3px rgba(0,0,0,.3); }
+  .card { background: var(--plate); border: 3px solid var(--ink); border-bottom: 0; border-radius: 10px 10px 0 0;
+          padding: 18px 20px 22px; flex: 1; min-width: 0; box-shadow: 0 -4px 0 rgba(0,0,0,.12); }
+  .card h2 { margin: 0; font-size: 1.4rem; line-height: 1.15; }
+  .card p { margin: 8px 0 4px; }
+  .card small { color: #5b6070; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .play { background: #d6332c; color: #fff; text-decoration: none; padding: 9px 18px; border-radius: 6px; font-weight: 700; }
+  .back { background: none; border: 2px solid var(--ink); border-radius: 6px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .play:focus-visible, .back:focus-visible, .chip:focus-visible, .speed input:focus-visible { outline: 3px solid var(--indigo); outline-offset: 3px; }
+
+  footer { text-align: center; color: var(--muted); padding: 0 0 40px; font-size: .9rem; }
+  @media (max-width: 600px) {
+    #held { flex-direction: column; align-items: stretch; gap: 0; }
+    .hand { width: 190px; height: 170px; align-self: center; margin-bottom: -8px; }
+    .hand .big { left: 8px; width: 160px; height: 160px; padding: 12px; }
+    .hand svg.layer { display: none; }
+    .speed input { width: 140px; }
+  }
+</style>
+</head>
+<body>
+<header class="noren">
+  <h1 class="display">sush<span class="i">ı<button id="dot" title="Secret"><span>click</span></button></span>tasty</h1>
+  <p>Games I made. Click a plate to pick it up.</p>
+  <div class="flaps" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+</header>
+
+<div class="wrap">
+  <div class="bar">
+    <nav class="chart" aria-label="Filter games by type">
+      <h2 class="display">Sushi menu</h2>
+      <button class="chip" id="all" aria-pressed="true">All games</button>
+    </nav>
+    <label class="speed">Belt speed
+      <input type="range" id="speed" min="0" max="160" step="5" value="45">
+      <output id="speed-out" for="speed"></output>
+    </label>
+  </div>
+</div>
+<div id="line">
+  <svg class="track" aria-hidden="true"><path class="belt-edge"/><path class="belt-top"/><path class="belt-slats"/></svg>
+</div>
+
+
+<dialog class="hunt" id="hunt-start" aria-labelledby="hs-title">
+  <h2 class="display" id="hs-title">Plate hunt</h2>
+  <p>You found the secret. Can you clear the whole belt?</p>
+  <p>You'll get one challenge at a time, like "every plate with the letter P" or "every plate with tuna". Click the matching plates as they ride past. Each one gets a check mark, and when a challenge is done the next one appears.</p>
+  <p>The timer stops when every plate has a check mark.</p>
+  <p id="hs-best"></p>
+  <div class="actions">
+    <button class="go" id="hs-go">Start</button>
+    <button class="alt" id="hs-close">Not now</button>
+  </div>
+</dialog>
+
+<dialog class="hunt" id="hunt-win" aria-labelledby="hw-title">
+  <h2 class="display" id="hw-title">Belt cleared!</h2>
+  <p id="hw-time"></p>
+  <p id="hw-best"></p>
+  <div class="actions">
+    <button class="go" id="hw-again">Play again</button>
+    <button class="alt" id="hw-close">Done</button>
+  </div>
+</dialog>
+
+<div id="hud" role="status">
+  <span id="hud-goal"></span>
+  <span id="hud-count"></span>
+  <span class="time" id="hud-time">0:00.0</span>
+  <button id="hud-quit">Give up</button>
+</div>
+
+<div id="held" role="dialog" aria-label="Plate in your hand">
+  <div class="hand">
+    <!-- Behind the plate: sleeve and palm under the plate's lower right edge -->
+    <svg class="layer" viewBox="0 0 250 250" aria-hidden="true">
+      <path d="M176 250 L182 214 Q188 196 206 194 L236 196 Q246 200 246 214 L246 250 Z" fill="#22306a" stroke="#16182a" stroke-width="3"/>
+      <path d="M150 168 Q160 140 196 138 Q232 138 236 166 Q240 196 210 204 Q176 210 160 196 Q146 184 150 168 Z" fill="var(--skin)" stroke="#16182a" stroke-width="3"/>
+    </svg>
+    <div class="big"></div>
+    <!-- In front of the plate: the thumb comes from outside the edge and rests on the rim -->
+    <svg class="layer" viewBox="0 0 250 250" aria-hidden="true">
+      <ellipse cx="196" cy="136" rx="13" ry="8" transform="rotate(-62 196 136)" fill="rgba(0,0,0,.18)"/>
+      <path d="M222 172 Q234 146 214 124 Q204 113 194 118 Q186 124 192 136 Q198 150 196 170 Z" fill="var(--skin)" stroke="#16182a" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M197 121 Q202 117 207 122 Q210 128 204 131 Q198 132 196 127 Z" fill="#f8dcc6" stroke="#16182a" stroke-width="1.6"/>
+    </svg>
+  </div>
+  <div class="card">
+    <h2 class="display" id="h-title"></h2>
+    <p id="h-desc"></p>
+    <small id="h-types"></small>
+    <div class="actions">
+      <a class="play" id="h-play" href="#"></a>
+      <button class="back" id="h-back">Put it back</button>
+    </div>
+  </div>
+</div>
+
+<script src="games.js"></script>
+<script>
+  // The six game types. Each type is shown as its own kind of sushi on the plate. A game's "types" in games.js use these ids.
+  const TYPES = [
+    { id: "3d",        name: "3D",             sushi: "tamago" },
+    { id: "puzzle",    name: "Puzzle",         sushi: "salmonRoll" },
+    { id: "relaxing",  name: "Relaxing",       sushi: "cucumberRoll" },
+    { id: "action",    name: "Action",         sushi: "tuna" },
+    { id: "stressful", name: "Stressful",      sushi: "salmon" },
+  ];
+  const byId = Object.fromEntries(TYPES.map(t => [t.id, t]));
+  const games = window.GAMES || [];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let active = null;
+
+  // ---------- Filters ----------
+  const chart = document.querySelector(".chart");
+  function buildChips() { for (const t of TYPES) {
+    const n = games.filter(g => (g.types || []).includes(t.id)).length;
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.dataset.id = t.id;
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = sushiIcon(t.sushi) + "<span></span><small></small>";
+    b.querySelector("span").textContent = t.name;
+    b.querySelector("small").textContent = n;
+    b.onclick = () => { active = active === t.id ? null : t.id; applyFilter(); };
+    chart.appendChild(b);
+  } }
+  document.getElementById("all").onclick = () => { active = null; applyFilter(); };
+  function applyFilter() {
+    for (const b of chart.querySelectorAll(".chip"))
+      b.setAttribute("aria-pressed", String(b.id === "all" ? !active : b.dataset.id === active));
+    plates.forEach((el, i) => el.classList.toggle("dim", !!active && !(games[i].types || []).includes(active)));
+  }
+
+  // Every plate has the same red and black rim.
+  const RIM = "repeating-conic-gradient(#d6332c 0 30deg, #1b1b1f 30deg 60deg)";
+  const rim = () => RIM;
+  const typeNames = g => (g.types || []).map(id => byId[id] && byId[id].name).filter(Boolean).join(", ");
+
+  // ---------- Sushi ----------
+  // Each game gets its own piece of sushi, picked from its name so it never changes.
+  const RICE = '<rect x="31" y="48" width="38" height="17" rx="8.5" fill="#fbfaf2" stroke="#d9d6c8" stroke-width="1.2"/>'
+             + '<g fill="#e9e5d4"><circle cx="38" cy="60" r="1.1"/><circle cx="47" cy="62" r="1"/><circle cx="58" cy="61" r="1.1"/><circle cx="63" cy="57" r=".9"/></g>';
+  const SUSHI = {
+    // salmon nigiri
+    salmon:
+    RICE + '<rect x="27" y="38" width="46" height="17" rx="8.5" fill="#f68a4e"/>'
+         + '<g stroke="#fde0cc" stroke-width="2.2" stroke-linecap="round"><path d="M37 40 L33 52"/><path d="M47 40 L43 53"/><path d="M57 40 L53 53"/><path d="M66 41 L63 51"/></g>',
+    // tuna nigiri
+    tuna:
+    RICE + '<rect x="27" y="38" width="46" height="17" rx="8.5" fill="#c92f4a"/>'
+         + '<path d="M33 42 Q50 39 67 42" stroke="#e2667c" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    // tamago with a nori band
+    tamago:
+    RICE + '<rect x="27" y="37" width="46" height="18" rx="5" fill="#f6cf45"/><rect x="27" y="45" width="46" height="2" fill="#e5b42e"/>'
+         + '<rect x="45" y="35" width="10" height="32" rx="2" fill="#1f2b24"/>',
+    // shrimp nigiri with a tail
+    shrimp:
+    RICE + '<path d="M28 46 Q28 37 40 37 L64 38 L74 32 L75 44 L74 54 L64 50 L40 55 Q28 55 28 46 Z" fill="#f7865c"/>'
+         + '<g stroke="#fff1e8" stroke-width="2" stroke-linecap="round"><path d="M38 39 L36 53"/><path d="M47 38 L45 54"/><path d="M56 38 L54 53"/></g>'
+         + '<path d="M66 38 L74 33 L74 53 L66 50 Z" fill="#e2553a"/>',
+    // salmon roll
+    salmonRoll:
+    '<circle cx="50" cy="51" r="17" fill="#1d2a22"/><circle cx="50" cy="51" r="13.5" fill="#fbfaf2"/>'
+         + '<g fill="#e9e5d4"><circle cx="42" cy="46" r="1"/><circle cx="57" cy="57" r="1"/><circle cx="44" cy="58" r=".9"/></g>'
+         + '<circle cx="50" cy="51" r="6.5" fill="#f68a4e"/><circle cx="53" cy="49" r="2.6" fill="#7cc46a"/>',
+    // cucumber roll
+    cucumberRoll:
+    '<circle cx="50" cy="51" r="17" fill="#1d2a22"/><circle cx="50" cy="51" r="13.5" fill="#fbfaf2"/>'
+         + '<g fill="#e9e5d4"><circle cx="43" cy="57" r="1"/><circle cx="57" cy="45" r="1"/><circle cx="56" cy="58" r=".9"/></g>'
+         + '<rect x="45" y="46" width="10" height="10" rx="2" fill="#5aa84a"/><rect x="47.5" y="48.5" width="5" height="5" rx="1" fill="#c9e7a6"/>',
+  };
+  // One piece of sushi per game type. Two or three types means two or three pieces.
+  const SPOTS = { 1: [[50, 55, 1.22]], 2: [[30, 57, .84], [70, 57, .84]], 3: [[50, 42, .7], [30, 67, .7], [70, 67, .7]] };
+  function sushiOnPlate(types) {
+    const kinds = types.map(id => byId[id]).filter(Boolean).map(t => t.sushi).slice(0, 3);
+    if (!kinds.length) return "";
+    return kinds.map((k, i) => {
+      const [x, y, sc] = SPOTS[kinds.length][i];
+      return `<g transform="translate(${x} ${y}) scale(${sc}) translate(-50 -52)"><ellipse cx="50" cy="63" rx="21" ry="4" fill="rgba(0,0,0,.08)"/>${SUSHI[k]}</g>`;
+    }).join("");
+  }
+  const sushiIcon = k => `<svg viewBox="24 28 52 44" aria-hidden="true">${SUSHI[k]}</svg>`;
+  const esc = s => s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+  // The plate face: the game's name carved around the top, and a piece of sushi in the middle.
+  function plateFace(g, key) {
+    const id = "arc-" + key;
+    const t = esc(g.title);
+    // Keep the name on the top part of the plate (about 150 degrees of arc) so it never runs down into the sushi:
+    // long names get a smaller font, and very long ones are squeezed to fit.
+    const ARC = 92, n = g.title.length;
+    const fs = Math.max(8.5, Math.min(11.5, ARC / (n * .7)));
+    const fit = n * fs * .7 > ARC ? ` textLength="${ARC}" lengthAdjust="spacingAndGlyphs"` : "";
+    const tp = `<textPath href="#${id}" startOffset="50%" text-anchor="middle"${fit}>${t}</textPath>`;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="50" fill="#fbfbf8"/>
+      <circle cx="50" cy="50" r="45.5" fill="none" stroke="#e6e6df" stroke-width="1.2"/>
+      <path id="${id}" d="M50 85.5 a35.5 35.5 0 1 1 0 -71 a35.5 35.5 0 1 1 0 71" fill="none"/>
+      <g class="carve" style="font-size:${fs.toFixed(2)}px">
+        <text class="hi" transform="translate(0 -.55)">${tp}</text>
+        <text class="lo" transform="translate(0 .7)">${tp}</text>
+        <text class="mid">${tp}</text>
+      </g>
+      ${sushiOnPlate(g.types || [])}
+    </svg>`;
+  }
+
+  // ---------- Plates on the belt ----------
+  const line = document.getElementById("line");
+  const track = line.querySelector("svg.track");
+  const plates = games.map((g, i) => {
+    const b = document.createElement("button");
+    b.className = "plate";
+    b.style.setProperty("--rim", rim(g.types || []));
+    b.setAttribute("aria-label", `${g.title}. ${typeNames(g)}. Pick up`);
+    b.innerHTML = plateFace(g, i);
+    b.onclick = () => (hunt ? huntClick(i) : pickUp(i));
+    line.appendChild(b);
+    return b;
+  });
+
+  // ---------- Conveyor rows ----------
+  // Every belt runs left to right across the whole screen. A plate that slides off the right edge
+  // comes back in on the left of the row below; off the bottom row, it pops back up to the top row.
+  let rows = 1, rowLen = 1, total = 1, P = 128, yOf = r => 0;
+  function layout() {
+    const W = line.clientWidth;
+    // Fit every belt on screen: try the biggest plates first and shrink until the rows fit the space left.
+    const avail = innerHeight - line.getBoundingClientRect().top - scrollY - 8;
+    const fits = p => { const rl = W + p, r = Math.max(1, Math.ceil(games.length * p * 1.45 / rl)); return { r, h: r * (p + 26 + 14) }; };
+    P = 140;
+    while (P > 56 && fits(P).h > avail) P -= 2;
+    const lane = P + 26, gap = 14, rowGap = lane + gap;
+    rowLen = W + P;                                   // a plate is fully off screen before it wraps
+    rows = fits(P).r;
+    total = rows * rowLen;
+    yOf = r => lane / 2 + 4 + r * rowGap;
+    let d = "";
+    for (let r = 0; r < rows; r++) d += `M-20 ${yOf(r)} L${W + 20} ${yOf(r)} `;
+    const [edge, top, slats] = track.children;
+    for (const p of track.children) p.setAttribute("d", d);
+    edge.setAttribute("stroke-width", lane + 8);
+    top.setAttribute("stroke-width", lane);
+    slats.setAttribute("stroke-width", lane - 12);
+    slats.setAttribute("stroke-dasharray", "3 19");
+    line.style.height = (yOf(rows - 1) + lane / 2 + 4) + "px";
+    line.style.setProperty("--p", P + "px");
+  }
+  function pointAt(s) {
+    s = ((s % total) + total) % total;
+    const r = Math.floor(s / rowLen);
+    return [s - r * rowLen - P / 2, yOf(r)];
+  }
+
+  // ---------- Speed ----------
+  const speedIn = document.getElementById("speed"), speedOut = document.getElementById("speed-out");
+  try { const saved = localStorage.getItem("beltSpeed"); if (saved !== null) speedIn.value = saved; } catch (e) {}
+  if (reduceMotion && !(() => { try { return localStorage.getItem("beltSpeed") !== null; } catch (e) { return false; } })()) speedIn.value = 0;
+  function showSpeed() {
+    const v = +speedIn.value;
+    speedOut.textContent = v === 0 ? "Stopped" : v <= 25 ? "Slow" : v <= 70 ? "Normal" : v <= 115 ? "Fast" : "Very fast";
+  }
+  speedIn.addEventListener("input", () => { showSpeed(); try { localStorage.setItem("beltSpeed", speedIn.value); } catch (e) {} });
+  showSpeed();
+
+  // ---------- Motion ----------
+  let offset = 0, speed = 0, last = performance.now();
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, .05); last = now;
+    const target = +speedIn.value;     // pixels per second
+    speed += (target - speed) * Math.min(1, dt * 6);
+    offset += speed * dt;
+    const step = total / Math.max(games.length, 1);
+    plates.forEach((el, i) => {
+      const [x, yy] = pointAt(offset + i * step);
+      el.style.transform = `translate(${x - P / 2}px, ${yy - P / 2}px)`;
+    });
+    track.children[2].setAttribute("stroke-dashoffset", -offset);
+    if (hunt) updateHud();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Holding a plate ----------
+  const held = document.getElementById("held");
+  const big = held.querySelector(".big");
+  let holding = -1;
+  function pickUp(i) {
+    if (holding === i) return;
+    if (holding >= 0) plates[holding].classList.remove("gone");
+    holding = i;
+    const g = games[i];
+    plates[i].classList.add("gone");
+    big.style.setProperty("--rim", rim(g.types || []));
+    big.innerHTML = plateFace(g, "held");
+    document.getElementById("h-title").textContent = g.title;
+    document.getElementById("h-desc").textContent = g.description || "";
+    document.getElementById("h-types").textContent = typeNames(g);
+    const play = document.getElementById("h-play");
+    play.textContent = "Play " + g.title;
+    play.href = "games/" + encodeURIComponent(g.folder) + "/index.html";
+    held.classList.add("on");
+    play.focus({ preventScroll: true });
+  }
+  function putBack() {
+    if (holding < 0) return;
+    const el = plates[holding];
+    el.classList.remove("gone");
+    holding = -1;
+    held.classList.remove("on");
+    el.focus({ preventScroll: true });
+  }
+  document.getElementById("h-back").onclick = putBack;
+  addEventListener("keydown", e => { if (e.key === "Escape") putBack(); });
+
+  if (!games.length) line.insertAdjacentHTML("beforeend", '<p>No games yet. Check back soon.</p>');
+  // ---------- Secret plate hunt ----------
+  // Click the dot on the "i" in the title. You get one challenge at a time ("every plate with the letter P",
+  // "every plate with tuna"...). Finish one and the next appears, until every plate on the belt is checked.
+  const SUSHI_NAMES = { tamago: "tamago", salmonRoll: "a salmon roll", cucumberRoll: "a cucumber roll", tuna: "tuna", salmon: "salmon" };
+  const startDlg = document.getElementById("hunt-start"), winDlg = document.getElementById("hunt-win");
+  const hud = document.getElementById("hud");
+  let hunt = null;   // { checked:Set, goal, targets:Set, t0, round }
+
+  const matches = (c, i) => c.kind === "letter"
+    ? games[i].title.toLowerCase().includes(c.value)
+    : (games[i].types || []).includes(c.value.id);
+
+  // Pick the next challenge from the plates that aren't checked yet.
+  function nextGoal() {
+    const left = games.map((_, i) => i).filter(i => !hunt.checked.has(i));
+    const options = [];
+    for (const ch of "abcdefghijklmnopqrstuvwxyz") options.push({ kind: "letter", value: ch });
+    for (const t of TYPES) options.push({ kind: "sushi", value: t });
+    const scored = options.map(c => ({ c, idx: left.filter(i => matches(c, i)) })).filter(o => o.idx.length);
+    let pool = scored.filter(o => o.idx.length >= 2 && o.idx.length <= 6);
+    if (!pool.length) pool = scored;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    hunt.goal = pick.c;
+    hunt.targets = new Set(pick.idx);
+    hunt.round++;
+    showGoal();
+  }
+  const goalText = c => c.kind === "letter"
+    ? `Find every plate with the letter "${c.value.toUpperCase()}" in its name.`
+    : `Find every plate with ${SUSHI_NAMES[c.value.sushi]} on it.`;
+  const shortGoal = c => c.kind === "letter" ? `Letter "${c.value.toUpperCase()}"` : SUSHI_NAMES[c.value.sushi].replace(/^a /, "");
+  const fmt = ms => { const t = ms / 1000, m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(1).padStart(4, "0")}`; };
+
+  function showGoal() {
+    const g = document.getElementById("hud-goal");
+    g.innerHTML = hunt.goal.kind === "sushi" ? sushiIcon(hunt.goal.value.sushi) + "<span></span>" : "<span></span>";
+    g.lastChild.textContent = `${hunt.round}. ${shortGoal(hunt.goal)}`;
+    g.title = goalText(hunt.goal);
+    hud.classList.remove("flash"); void hud.offsetWidth; hud.classList.add("flash");
+    updateHud();
+  }
+  function startHunt() {
+    putBack();
+    active = null; applyFilter();
+    chart.querySelectorAll(".chip").forEach(b => b.disabled = true);   // no filtering while you hunt
+    plates.forEach(el => el.classList.remove("found"));
+    hunt = { checked: new Set(), round: 0, t0: performance.now() };
+    nextGoal();
+    hud.classList.add("on");
+    startDlg.close();
+  }
+  function endHunt() {
+    chart.querySelectorAll(".chip").forEach(b => b.disabled = false);
+    plates.forEach(el => el.classList.remove("found"));
+    hud.classList.remove("on");
+    hunt = null;
+  }
+  function updateHud() {
+    const left = [...hunt.targets].filter(i => !hunt.checked.has(i)).length;
+    document.getElementById("hud-count").textContent = `${left} to go · ${hunt.checked.size} of ${games.length} plates`;
+    document.getElementById("hud-time").textContent = fmt(performance.now() - hunt.t0);
+  }
+  function huntClick(i) {
+    const el = plates[i];
+    if (hunt.checked.has(i)) return;                    // already checked: nothing happens
+    if (hunt.targets.has(i)) {
+      hunt.checked.add(i);
+      el.classList.add("found");
+      if (hunt.checked.size === games.length) return win();
+      if ([...hunt.targets].every(t => hunt.checked.has(t))) nextGoal();
+      else updateHud();
+    } else {
+      el.classList.remove("wrong"); void el.offsetWidth; el.classList.add("wrong");
+    }
+  }
+  function win() {
+    const ms = performance.now() - hunt.t0, rounds = hunt.round;
+    document.getElementById("hw-time").textContent = `You cleared all ${games.length} plates in ${rounds} challenges. Your time: ${fmt(ms)}.`;
+    let best = null;
+    try { best = +localStorage.getItem("huntBest") || null; if (!best || ms < best) localStorage.setItem("huntBest", ms); } catch (e) {}
+    document.getElementById("hw-best").textContent = !best ? "That's your first full clear."
+      : ms < best ? `New best! Your old best was ${fmt(best)}.` : `Your best is ${fmt(best)}.`;
+    endHunt();
+    winDlg.showModal();
+  }
+  function offerHunt() {
+    let best = null;
+    try { best = +localStorage.getItem("huntBest") || null; } catch (e) {}
+    document.getElementById("hs-best").textContent = best ? `Your best time: ${fmt(best)}.` : "";
+    if (!startDlg.open) startDlg.showModal();
+  }
+  document.getElementById("dot").onclick = () => { if (!hunt) offerHunt(); };
+  document.getElementById("hs-go").onclick = startHunt;
+  document.getElementById("hs-close").onclick = () => startDlg.close();
+  document.getElementById("hud-quit").onclick = endHunt;
+  document.getElementById("hw-again").onclick = () => { winDlg.close(); startHunt(); };
+  document.getElementById("hw-close").onclick = () => winDlg.close();
+
+  buildChips();
+  layout();
+  addEventListener("resize", layout);
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

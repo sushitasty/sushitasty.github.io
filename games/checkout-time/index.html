@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkout Time</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Limelight&family=Spectral:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: hushed, creepy, a little playful — a ghost story told by the front desk
+   IDEA: an old grand hotel's corridors at 3am, you descend floor by floor to the lobby
+   PICTURE: the room itself on a canvas: wine damask, three doors, a candle circle of light
+   COLOUR and TYPE: wine #3b1420, brass #c9a24a, candle #ffd98a on near-black; Limelight + Spectral
+   LAYOUT: modest title + HUD above, game canvas fills the screen, controls below */
+:root{color-scheme:dark;--bg:#0d0608;--ink:#f1e6d6;--wine:#3b1420;--brass:#c9a24a;--candle:#ffd98a;--dim:#a8988a;--blood:#d2394b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Spectral,Georgia,serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(3vw,12px);background:#160a0d;border-bottom:1px solid #c9a24a44}
+h1{font:400 26px/1.05 Limelight,serif;margin:0;color:var(--brass);letter-spacing:.02em}
+.hud{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-left:auto;font-size:15px}
+.hud b{color:var(--candle);font-weight:600}
+.hearts{color:var(--blood);font-size:20px;letter-spacing:2px}
+.hearts .gone{color:#3a2328}
+.bar{width:110px;height:10px;border-radius:6px;background:#2a1a12;overflow:hidden;border:1px solid #c9a24a55}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#c96a2a,var(--candle));width:100%;transition:width .2s}
+.key{opacity:.25}.key.on{opacity:1;color:var(--brass)}
+main{position:relative;flex:1;min-height:360px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;cursor:default}
+#fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s}
+footer{padding:10px max(3vw,12px) 14px;background:#160a0d;border-top:1px solid #c9a24a44;display:grid;gap:10px}
+#msg{min-height:3em;font-size:17px;font-style:italic;color:var(--ink);max-width:70ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 16px Spectral,serif;min-height:44px;padding:8px 18px;border-radius:8px;border:1px solid var(--brass);background:#2a1216;color:var(--candle);cursor:pointer}
+button:hover{background:#3b1a20}
+button:focus-visible{outline:3px solid var(--candle);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+#knock{background:#5a2a17;font-size:18px;padding:10px 30px}
+.tip{color:var(--dim);font-size:14px}
+.ov{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 60%,rgba(59,20,32,.9),rgba(8,3,5,.97));z-index:5;overflow:auto}
+.card{max-width:560px;text-align:left}
+.ov h2{font:400 clamp(36px,8vw,56px)/1.05 Limelight,serif;color:var(--brass);margin:0 0 8px;text-wrap:balance}
+.ov p{margin:0 0 12px}
+.guide{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:8px}
+.guide li{padding-left:14px;border-left:2px solid #c9a24a66;font-size:15px}
+.guide b{color:var(--candle)}
+#mgr{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;z-index:4;flex-wrap:wrap;justify-content:center}
+[hidden]{display:none!important}
+@media(max-width:600px){h1{font-size:21px}.hud{margin-left:0;font-size:14px;gap:4px 12px}.bar{width:80px}#msg{font-size:15px}}
+@media(prefers-reduced-motion:reduce){#fade{transition:none}}
+</style></head><body>
+<header>
+  <h1>Checkout Time</h1>
+  <div class="hud">
+    <span>Floor <b id="hFloor">5</b> · Room <b id="hRoom">1</b>/4</span>
+    <span class="hearts" id="hHearts" aria-label="health"></span>
+    <span title="candle">Candle <span class="bar"><i id="hLight"></i></span></span>
+    <span>Matches <b id="hMatch">1</b></span>
+    <span class="key" id="hKey">Stairs key</span>
+  </div>
+</header>
+<main>
+  <canvas id="cv" aria-label="Hotel room with three doors"></canvas>
+  <div id="fade"></div>
+  <div id="mgr" hidden>
+    <button data-a="left">Left door</button><button data-a="middle">Middle door</button><button data-a="right">Right door</button>
+  </div>
+  <div class="ov" id="title">
+    <div class="card">
+      <h2>Checkout Time</h2>
+      <p>You woke up on floor 5 of the Marrowgate Hotel. Every clock says 3:13. Nobody leaves before breakfast, but the lobby is down there somewhere. Go through the doors, floor by floor, and get out.</p>
+      <ul class="guide">
+        <li><b>Doors.</b> Each room has three. Warm light under a door usually means supplies. Wet footprints or a frosted handle mean <b>the Long Guest</b> is behind it.</li>
+        <li><b>The Bellhop.</b> When you hear his bell, freeze. Don't tap, click or press anything until his footsteps pass.</li>
+        <li><b>Housekeeping.</b> Count the knocks, then knock back exactly the same number.</li>
+        <li><b>The Night Manager</b> guards each stairwell. He will ask which door you took in room 3. Remember it.</li>
+        <li><b>Your candle</b> burns down. Strike matches to keep it going. Things touch you in the dark.</li>
+      </ul>
+      <button id="start">Leave the room</button>
+      <p class="tip" style="margin-top:12px">Turn your sound on. Tap a door, or press 1, 2, 3. M strikes a match, K knocks.</p>
+    </div>
+  </div>
+  <div class="ov" id="end" hidden>
+    <div class="card">
+      <h2 id="endH">You didn't check out</h2>
+      <p id="endP"></p>
+      <button id="again">Try again</button>
+    </div>
+  </div>
+</main>
+<footer>
+  <div id="msg" aria-live="polite">The hallway smells of old roses and candle wax.</div>
+  <div class="row">
+    <button id="matchBtn">Strike a match (M)</button>
+    <button id="knock" hidden>Knock (K)</button>
+    <span class="tip" id="tip">Tip: the Night Manager keeps a ledger of where every guest goes.</span>
+  </div>
+</footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){const r=cv.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+const ro=new ResizeObserver(resize);ro.observe(cv);
+
+/* ---------- sound ---------- */
+let ac=null;
+function tone(f,d,type,v,slide){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,f+slide),t+d);g.gain.setValueAtTime(v||.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.05)}
+function noise(d,v,freq){if(!ac)return;const b=ac.createBuffer(1,Math.floor(ac.sampleRate*d),ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length)**2;const s=ac.createBufferSource();s.buffer=b;const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=freq;const g=ac.createGain();g.gain.value=v;s.connect(f).connect(g).connect(ac.destination);s.start()}
+const sfx={
+  ding(){tone(1318,1.8,'sine',.25);tone(2637,1.2,'sine',.07)},
+  knock(){noise(.14,1.2,170);tone(70,.12,'sine',.3)},
+  creak(){tone(160,.7,'sawtooth',.04,120);tone(240,.5,'triangle',.03,-60)},
+  hurt(){tone(90,.6,'square',.18,-50);noise(.35,.6,700)},
+  pick(){tone(660,.15,'triangle',.15);setTimeout(()=>tone(990,.25,'triangle',.12),90)},
+  match(){noise(.4,.5,3500);tone(300,.4,'sine',.05,200)},
+  step(){noise(.08,.5,120)},
+  wrong(){tone(220,.4,'sawtooth',.08,-80)}
+};
+function startAudio(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();o.frequency.value=55;o2.frequency.value=55.7;o.type=o2.type='sine';g.gain.value=.05;o.connect(g);o2.connect(g);g.connect(ac.destination);o.start();o2.start()}catch(e){ac=null}}
+
+/* ---------- state ---------- */
+const RPF=4,TOP=5,NAMES=['left','middle','right'];
+const rand=n=>Math.floor(Math.random()*n),pick=a=>a[rand(a.length)];
+const EMPTY=['An empty suite. The bed is made with sheets still warm.','A sitting room. The portrait on the wall has its eyes closed. You hope.','Just a corridor. The carpet muffles your steps a little too well.','A bathroom. The tub is full. You don\'t look in.','A room full of room-service trays, all of them untouched.'];
+const GRAB=['Something long and grey reaches out of the dark and grabs your ankle.','A cold, wet hand closes over yours on the handle.','The Long Guest was standing right behind this one. Too close.'];
+let S=null,doorRects=[],hover=-1,last=performance.now();
+
+function newGame(){S={floor:TOP,room:1,hearts:3,light:100,matches:1,key:false,phase:'choose',doors:[],opened:-1,openT:0,prevDoor:null,dark:0,t0:performance.now(),shake:0,flash:0,ev:null,arm:0,pops:[],fig:null};makeRoom();hud();say('Room 1. Three doors. One of them has wet footprints leading under it.');}
+function makeRoom(){
+  const lastRoom=S.room===RPF;
+  S.doors=[0,1,2].map(i=>{
+    if(lastRoom&&i===1)return{kind:'stairs',used:false,hint:null};
+    const r=Math.random();
+    return{kind:r<.3?'hazard':r<.62?'loot':'empty',used:false,hint:null,key:false};
+  });
+  const side=lastRoom?[0,2]:[0,1,2];
+  if(side.every(i=>S.doors[i].kind==='hazard'))S.doors[pick(side)].kind='empty';
+  if(S.room===RPF-1&&!S.key){const ok=side.filter(i=>S.doors[i].kind!=='hazard');const d=S.doors[pick(ok)];d.kind='loot';d.key=true}
+  for(const d of S.doors){
+    if(d.kind==='hazard')d.hint=Math.random()<.78?(Math.random()<.5?'prints':'frost'):null;
+    else if(d.kind==='loot')d.hint=Math.random()<.72?'glow':null;
+    else if(d.kind==='empty')d.hint=Math.random()<.14?'prints':null;
+  }
+  if(S.floor===TOP&&S.room===1){S.doors[0].kind='hazard';S.doors[0].hint='prints';if(S.doors[1].kind==='hazard'){S.doors[1].kind='empty';S.doors[1].hint=null}}
+  S.opened=-1;S.openT=0;S.arm=0;
+}
+function say(t){$('msg').textContent=t}
+function hud(){
+  $('hFloor').textContent=S.floor;$('hRoom').textContent=S.room;
+  $('hHearts').innerHTML=[0,1,2].map(i=>`<span class="${i<S.hearts?'':'gone'}">&#9829;</span>`).join('');
+  $('hLight').style.width=Math.max(0,S.light)+'%';$('hMatch').textContent=S.matches;
+  $('hKey').classList.toggle('on',S.key);$('matchBtn').disabled=!S.matches||S.light>=100;
+}
+function fadeTo(fn){const f=$('fade');f.style.opacity=1;sfx.step();setTimeout(()=>sfx.step(),220);setTimeout(()=>{fn();f.style.opacity=0},480)}
+
+/* ---------- actions ---------- */
+function choose(i){
+  if(!S||S.phase!=='choose')return;const d=S.doors[i];if(!d||d.used)return;
+  d.used=true;S.opened=i;S.openT=0;S.phase='opening';sfx.creak();
+  if(S.room<RPF)S.prevDoor=NAMES[i];
+  setTimeout(()=>resolve(i),620);
+}
+function resolve(i){
+  const d=S.doors[i],lastRoom=S.room===RPF;
+  if(d.kind==='stairs'){
+    if(S.key){S.key=false;sfx.pick();say('The brass key turns. Before you can take the stairs, someone clears his throat.')}
+    else{S.light=Math.max(0,S.light-30);say('Locked. You pick it with a hairpin while your candle burns down. Then someone clears his throat.')}
+    hud();setTimeout(manager,900);return;
+  }
+  if(d.kind==='hazard'){S.arm=1;hurt(pick(GRAB))}
+  else if(d.kind==='loot')loot(d);
+  else say(pick(EMPTY));
+  hud();
+  if(S.hearts<=0)return;
+  if(lastRoom){setTimeout(()=>{if(S.phase==='opening'){S.phase='choose';S.opened=-1;say(d.kind==='hazard'?'You slam the linen cupboard shut. The stairwell is in the middle.':'Just a linen cupboard. The stairwell door is in the middle.')}},1100);return}
+  S.phase='walk';
+  setTimeout(()=>maybeEvent(()=>fadeTo(nextRoom)),1300);
+}
+function loot(d){
+  if(d.key||(!S.key&&Math.random()<.3)){S.key=true;sfx.pick();say('A brass key on a red tassel. The fob says STAIRS.');return}
+  const r=Math.random();sfx.pick();
+  if(r<.5){S.matches++;say('A matchbook from the hotel bar. One more match.')}
+  else if(r<.75&&S.hearts<3){S.hearts++;say('A first-aid tin. You bandage yourself up.')}
+  else{S.light=Math.min(100,S.light+25);say('A candle stub. You melt it onto yours and the flame grows.')}
+}
+function hurt(m){
+  S.hearts--;S.shake=.6;S.flash=1;sfx.hurt();say(m);hud();
+  if(S.hearts<=0){S.phase='dead';setTimeout(()=>end(false,m),1100)}
+}
+function strike(){
+  if(!S||['dead','win','bell'].includes(S.phase)||!S.matches||S.light>=100)return;
+  S.matches--;S.light=Math.min(100,S.light+45);S.dark=0;sfx.match();hud();
+}
+function nextRoom(){if(S.phase==='dead')return;S.room++;makeRoom();S.phase='choose';hud();say(S.room===RPF?'The end of the hall. A stairwell door, and two linen cupboards.':pick(['Another room. Choose.','The wallpaper here is peeling. Three more doors.','You hear a distant elevator, though this hotel has none.','A radiator clanks. Three doors.']))}
+function descend(){
+  S.floor--;
+  if(S.floor<=0){S.phase='win';end(true);return}
+  S.room=1;makeRoom();S.phase='choose';hud();say(`Floor ${S.floor}. The stairs went further down than they should have.`);
+}
+function maybeEvent(cb){
+  if(S.phase==='dead')return;
+  const chance=.22+.06*(TOP-S.floor);
+  if(Math.random()<chance)(Math.random()<.5?bellhop:housekeeping)(cb);else cb();
+}
+function bellhop(cb){
+  S.phase='bell';S.ev={type:'bell',t:0,dur:3.8,cb};S.fig='bell';sfx.ding();
+  say('A bell rings down the hall. The Bellhop is on his rounds. Freeze. Touch nothing.');
+}
+function endBell(moved){
+  const ev=S.ev;if(!ev||ev.type!=='bell')return;S.ev=null;S.fig=null;
+  if(moved){hurt('He heard you. White gloves, very fast.');if(S.hearts<=0)return}
+  else say('His footsteps fade down the corridor. You breathe again.');
+  S.phase='walk';setTimeout(()=>fadeTo(ev.cb),1100);
+}
+function housekeeping(cb){
+  S.phase='hk';const n=2+rand(3);S.ev={type:'hk',n,got:0,cb,stage:'listen',left:0};
+  say('Knocking. Housekeeping wants to know if anyone is in. Count the knocks.');
+  for(let k=0;k<n;k++)setTimeout(()=>{sfx.knock();S.pops.push({x:.2+Math.random()*.6,a:1})},700+k*520);
+  setTimeout(()=>{if(!S.ev||S.ev.type!=='hk')return;S.ev.stage='answer';S.ev.left=4.5;$('knock').hidden=false;$('knock').focus();say('Knock back the same number of times.')},700+n*520+350);
+}
+function knock(){
+  const ev=S&&S.ev;if(!ev||ev.type!=='hk'||ev.stage!=='answer')return;
+  ev.got++;ev.left=1.7;sfx.knock();S.pops.push({x:.5,a:1,me:1});
+  if(ev.got>ev.n)finishHk();
+}
+function finishHk(){
+  const ev=S.ev;if(!ev)return;S.ev=null;$('knock').hidden=true;
+  if(ev.got===ev.n){S.matches++;sfx.pick();say(`${ev.n} knocks, ${ev.n} back. The cart squeaks away and leaves a matchbook on the carpet.`)}
+  else{hurt(`It knocked ${ev.n} times. You answered ${ev.got}. The door bursts open and the cart rams into you.`);if(S.hearts<=0)return}
+  hud();S.phase='walk';setTimeout(()=>fadeTo(ev.cb),1300);
+}
+function manager(){
+  if(S.phase==='dead')return;
+  S.phase='mgr';S.fig='mgr';$('mgr').hidden=false;
+  say('The Night Manager steps out of the stairwell, ledger open. "Checking out? Which door did you leave room 3 through?"');
+}
+function answer(a){
+  if(!S||S.phase!=='mgr')return;$('mgr').hidden=true;
+  if(a===S.prevDoor){sfx.pick();say('"Correct. Mind the stairs." He steps aside.')}
+  else{sfx.wrong();S.light=Math.max(0,S.light-35);say(`"No. It was the ${S.prevDoor} door. That will cost you." He pinches your wick.`)}
+  hud();S.phase='walk';setTimeout(()=>{S.fig=null;fadeTo(descend)},1500);
+}
+function end(won,m){
+  const secs=Math.round((performance.now()-S.t0)/1000),t=`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`;
+  $('endH').textContent=won?'You checked out':'You didn\'t check out';
+  $('endP').textContent=won?`The lobby doors open onto grey dawn. Time: ${t}. Hearts left: ${S.hearts}. The desk clerk waves. "Come back soon."`:`${m} You got to floor ${S.floor}, room ${S.room}. The Marrowgate keeps another guest.`;
+  $('end').hidden=false;$('knock').hidden=true;$('mgr').hidden=true;$('again').focus();
+}
+
+/* ---------- drawing ---------- */
+function drawDoor(i,x,y,w,h,fy){
+  const d=S.doors[i];
+  ctx.fillStyle='#1a0a06';ctx.fillRect(x-9,y-12,w+18,h+12);
+  ctx.fillStyle='#c9a24a';ctx.fillRect(x-9,y-12,w+18,3);
+  const opening=S.opened===i,open=opening||d.used;
+  if(open){
+    ctx.fillStyle='#030102';ctx.fillRect(x,y,w,h);
+    if(d.kind==='loot'&&opening){const g=ctx.createRadialGradient(x+w/2,y+h*.7,2,x+w/2,y+h*.7,w*.6);g.addColorStop(0,'rgba(255,210,120,.5)');g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x,y,w,h)}
+    const k=opening?Math.min(1,S.openT/.5):1,pw=w*(1-k*.82);
+    ctx.fillStyle='#2e1309';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+pw,y+h*.04*k);ctx.lineTo(x+pw,y+h-h*.04*k);ctx.lineTo(x,y+h);ctx.fill();
+    if(d.kind==='hazard'&&opening&&S.arm>0)drawArm(x+w*.6,y+h*.45,w,h);
+    if(!opening){ctx.fillStyle='rgba(13,6,8,.55)';ctx.fillRect(x-9,y-12,w+18,h+12)}
+    return;
+  }
+  const g=ctx.createLinearGradient(x,y,x+w,y);g.addColorStop(0,'#61301a');g.addColorStop(1,'#3a180c');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=2;
+  ctx.strokeRect(x+w*.14,y+h*.07,w*.72,h*.36);ctx.strokeRect(x+w*.14,y+h*.5,w*.72,h*.42);
+  ctx.strokeStyle='rgba(255,210,150,.12)';ctx.lineWidth=1;ctx.strokeRect(x+w*.14+2,y+h*.07+2,w*.72,h*.36);
+  const kx=x+w*.83,ky=y+h*.56;
+  ctx.fillStyle=d.hint==='frost'?'#cfe9f5':'#c9a24a';ctx.beginPath();ctx.arc(kx,ky,Math.max(3,w*.045),0,7);ctx.fill();
+  if(d.hint==='frost'){ctx.fillStyle='rgba(210,240,255,.55)';for(let n=0;n<26;n++){const a=n*2.4,r=(n%7)*w*.025;ctx.fillRect(kx+Math.cos(a)*r-w*.05,ky+Math.sin(a)*r,1.6,1.6)}}
+  if(d.kind==='stairs'){
+    ctx.fillStyle='#c9a24a';const pw=w*.62,ph=Math.max(16,h*.07);ctx.fillRect(x+(w-pw)/2,y+h*.18,pw,ph);
+    ctx.fillStyle='#2a0e16';ctx.font=`600 ${Math.max(10,ph*.62)}px Spectral,serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('STAIRS',x+w/2,y+h*.18+ph/2+1);
+    if(!S.key){const lx=x+w/2,ly=y+h*.6,s=Math.max(8,w*.09);ctx.strokeStyle='#8a8a8a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(lx,ly-s*.4,s*.55,Math.PI,0);ctx.stroke();ctx.fillStyle='#9a9a9a';ctx.fillRect(lx-s*.8,ly-s*.4,s*1.6,s*1.2)}
+  }else if(S.room===RPF){
+    ctx.fillStyle='rgba(201,162,74,.7)';ctx.font=`${Math.max(10,w*.09)}px Spectral,serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('LINEN',x+w/2,y+h*.25);
+  }
+  if(d.hint==='glow'){
+    const t=performance.now()/400,fl=.75+.25*Math.sin(t+i);
+    ctx.fillStyle=`rgba(255,214,130,${.9*fl})`;ctx.fillRect(x+2,y+h-4,w-4,4);
+    const gg=ctx.createRadialGradient(x+w/2,fy+4,1,x+w/2,fy+4,w*.7);gg.addColorStop(0,`rgba(255,200,110,${.35*fl})`);gg.addColorStop(1,'rgba(255,200,110,0)');ctx.fillStyle=gg;ctx.beginPath();ctx.ellipse(x+w/2,fy+4,w*.7,w*.18,0,0,7);ctx.fill();
+  }
+  if(d.hint==='prints'){
+    const steps=6,by=H-(H-fy)*.15;
+    for(let s=0;s<steps;s++){const t=s/(steps-1),py=by+(fy+8-by)*t,sc=1-t*.55,px=x+w/2+(s%2?6:-6)*sc;
+      ctx.fillStyle='rgba(120,170,190,.35)';ctx.beginPath();ctx.ellipse(px,py,5*sc,9*sc*.6,0,0,7);ctx.fill();
+      ctx.fillStyle='rgba(8,14,18,.85)';ctx.beginPath();ctx.ellipse(px,py,4*sc,8*sc*.6,0,0,7);ctx.fill()}
+  }
+  if(hover===i&&S.phase==='choose'){ctx.strokeStyle='#ffd98a';ctx.lineWidth=2;ctx.strokeRect(x-4,y-4,w+8,h+4)}
+  ctx.fillStyle='rgba(201,162,74,.45)';ctx.font='13px Spectral,serif';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(String(i+1),x+w/2,fy+8);
+}
+function drawArm(x,y,w,h){
+  const reach=Math.min(1,S.arm),len=w*1.5*reach;
+  ctx.strokeStyle='#8f9894';ctx.lineCap='round';ctx.lineWidth=Math.max(4,w*.06);
+  ctx.beginPath();ctx.moveTo(x-w*.3,y);ctx.quadraticCurveTo(x+len*.4,y-h*.08,x+len*.55,y+h*.25);ctx.stroke();
+  ctx.lineWidth=Math.max(2,w*.02);const hx=x+len*.55,hy=y+h*.25;
+  for(let f=-2;f<=2;f++){ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(hx+f*w*.04,hy+w*.18);ctx.stroke()}
+}
+function drawBellhop(fy,dh){
+  const ev=S.ev;if(!ev)return;const p=Math.min(1,ev.t/ev.dur);
+  const x=W*(-.08+1.16*p),base=fy+(H-fy)*.32,hgt=dh*1.25,bw=hgt*.17,bob=Math.sin(p*40)*2;
+  ctx.fillStyle='rgba(0,0,0,.5)';ctx.beginPath();ctx.ellipse(x,base,bw*1.1,bw*.25,0,0,7);ctx.fill();
+  ctx.fillStyle='#0a0406';ctx.fillRect(x-bw*.35,base-hgt*.42,bw*.28,hgt*.42);ctx.fillRect(x+bw*.07,base-hgt*.42,bw*.28,hgt*.42);
+  ctx.fillStyle='#6d1420';ctx.fillRect(x-bw/2,base-hgt*.8+bob,bw,hgt*.42);
+  ctx.fillStyle='#c9a24a';for(let b=0;b<4;b++){ctx.beginPath();ctx.arc(x,base-hgt*.75+b*hgt*.09+bob,2.2,0,7);ctx.fill()}
+  ctx.fillStyle='#d9d4c8';ctx.beginPath();ctx.ellipse(x,base-hgt*.88+bob,bw*.33,bw*.42,0,0,7);ctx.fill();
+  ctx.fillStyle='#120608';ctx.fillRect(x-bw*.14,base-hgt*.9+bob,3,3);ctx.fillRect(x+bw*.08,base-hgt*.9+bob,3,3);
+  ctx.fillStyle='#6d1420';ctx.fillRect(x-bw*.3,base-hgt*1.0+bob,bw*.6,hgt*.07);ctx.fillStyle='#c9a24a';ctx.fillRect(x-bw*.3,base-hgt*.94+bob,bw*.6,2);
+  ctx.fillStyle='#eee';ctx.beginPath();ctx.arc(x+bw*.62,base-hgt*.48+bob,bw*.13,0,7);ctx.fill();
+  ctx.fillStyle='#c9a24a';ctx.beginPath();ctx.arc(x+bw*.62,base-hgt*.55+bob,bw*.16,Math.PI,0);ctx.fill();
+}
+function drawManager(fy,dh){
+  const x=W/2,base=fy+(H-fy)*.25,hgt=dh*1.15,bw=hgt*.3;
+  ctx.fillStyle='rgba(0,0,0,.55)';ctx.beginPath();ctx.ellipse(x,base,bw*.9,bw*.15,0,0,7);ctx.fill();
+  ctx.fillStyle='#08090c';ctx.beginPath();ctx.moveTo(x-bw*.5,base);ctx.lineTo(x-bw*.42,base-hgt*.78);ctx.lineTo(x+bw*.42,base-hgt*.78);ctx.lineTo(x+bw*.5,base);ctx.fill();
+  ctx.fillStyle='#3d3a2a';ctx.fillRect(x-bw*.18,base-hgt*.76,bw*.36,hgt*.34);
+  ctx.fillStyle='#cfc6b4';ctx.beginPath();ctx.ellipse(x,base-hgt*.86,bw*.2,bw*.25,0,0,7);ctx.fill();
+  ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.arc(x-bw*.08,base-hgt*.87,2.5,0,7);ctx.arc(x+bw*.08,base-hgt*.87,2.5,0,7);ctx.fill();
+  ctx.fillStyle='#08090c';ctx.fillRect(x-bw*.22,base-hgt*1.12,bw*.44,hgt*.2);ctx.fillRect(x-bw*.32,base-hgt*.94,bw*.64,hgt*.03);
+  ctx.fillStyle='#5a2a17';ctx.fillRect(x-bw*.42,base-hgt*.55,bw*.5,bw*.36);ctx.fillStyle='#e8dcc4';ctx.fillRect(x-bw*.39,base-hgt*.55+3,bw*.44,bw*.3);
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  if(!S||!W)return;
+  let sx=0,sy=0;if(S.shake>0){sx=(Math.random()-.5)*16*S.shake;sy=(Math.random()-.5)*16*S.shake}
+  ctx.save();ctx.translate(sx,sy);
+  const fy=H*.7;
+  ctx.fillStyle='#3b1420';ctx.fillRect(-20,-20,W+40,fy+20);
+  const sw=Math.max(16,W/30);
+  ctx.fillStyle='#46172a';for(let x=0;x<W;x+=sw*2)ctx.fillRect(x,-20,sw,fy+20);
+  ctx.fillStyle='rgba(201,162,74,.1)';
+  for(let y=sw,r=0;y<fy;y+=sw*1.6,r++)for(let x=sw/2+(r%2)*sw;x<W;x+=sw*2){ctx.beginPath();ctx.ellipse(x,y,2.5,6,0,0,7);ctx.fill()}
+  ctx.fillStyle='#280d15';ctx.fillRect(-20,fy-H*.11,W+40,H*.11);ctx.fillStyle='rgba(201,162,74,.35)';ctx.fillRect(-20,fy-H*.11,W+40,2);
+  const g=ctx.createLinearGradient(0,fy,0,H);g.addColorStop(0,'#1f2c25');g.addColorStop(1,'#0d1512');ctx.fillStyle=g;ctx.fillRect(-20,fy,W+40,H-fy+20);
+  ctx.strokeStyle='rgba(201,162,74,.16)';ctx.lineWidth=1;
+  for(let i=-10;i<=10;i++){ctx.beginPath();ctx.moveTo(W/2+i*W*.045,fy);ctx.lineTo(W/2+i*W*.18,H+10);ctx.stroke()}
+  for(let k=1;k<5;k++){const yy=fy+(H-fy)*(k/5)**1.6;ctx.beginPath();ctx.moveTo(-20,yy);ctx.lineTo(W+20,yy);ctx.stroke()}
+  ctx.fillStyle='#120609';ctx.fillRect(-20,fy-3,W+40,6);
+  doorRects=[];
+  const dw=Math.min(W*.19,H*.3),dh=Math.min(H*.52,dw*2.1);
+  [.2,.5,.8].forEach((cx,i)=>{const x=W*cx-dw/2,y=fy-dh;doorRects.push({x,y,w:dw,h:dh});drawDoor(i,x,y,dw,dh,fy)});
+  [.35,.65].forEach(cx=>{const x=W*cx,y=fy-dh*.82,fl=.85+.15*Math.sin(performance.now()/180+cx*9);
+    const lg=ctx.createRadialGradient(x,y,0,x,y,dw*.6);lg.addColorStop(0,`rgba(255,200,110,${.32*fl})`);lg.addColorStop(1,'rgba(255,200,110,0)');ctx.fillStyle=lg;ctx.fillRect(x-dw*.6,y-dw*.6,dw*1.2,dw*1.2);
+    ctx.fillStyle='#c9a24a';ctx.fillRect(x-3,y,6,14);ctx.fillRect(x-8,y+12,16,3);ctx.fillStyle='#ffe3a3';ctx.beginPath();ctx.ellipse(x,y-4,4,7*fl,0,0,7);ctx.fill()});
+  if(S.fig==='bell')drawBellhop(fy,dh);
+  if(S.fig==='mgr')drawManager(fy,dh);
+  for(const p of S.pops){ctx.globalAlpha=Math.max(0,p.a);ctx.fillStyle=p.me?'#ffd98a':'#f1e6d6';ctx.font=`400 ${Math.max(18,W*.04)}px Limelight,serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('KNOCK',W*p.x,H*.18-(1-p.a)*20);ctx.globalAlpha=1}
+  const L=Math.max(0,S.light)/100,fl=.97+.03*Math.sin(performance.now()/90);
+  const R=Math.hypot(W,H)*(.22+.85*L)*fl,cy=H*.95;
+  const vg=ctx.createRadialGradient(W/2,cy,R*.12,W/2,cy,R);vg.addColorStop(0,'rgba(6,2,4,0)');vg.addColorStop(.6,'rgba(6,2,4,.35)');vg.addColorStop(1,'rgba(6,2,4,.97)');
+  ctx.fillStyle=vg;ctx.fillRect(-30,-30,W+60,H+60);
+  if(S.light<=0){ctx.fillStyle=`rgba(0,0,0,${.75+.15*Math.random()})`;ctx.fillRect(-30,-30,W+60,H+60)}
+  ctx.restore();
+  const cx=W/2,cby=H-10,cs=Math.max(14,Math.min(W,H)*.045);
+  ctx.fillStyle='#8a6a2a';ctx.beginPath();ctx.ellipse(cx,cby,cs*1.4,cs*.35,0,0,7);ctx.fill();
+  const wax=cs*(.6+1.4*L);ctx.fillStyle='#efe4cc';ctx.fillRect(cx-cs*.3,cby-wax,cs*.6,wax);
+  if(S.light>0){const f=cs*(.5+.5*L)*(.85+.15*Math.sin(performance.now()/70));const fg=ctx.createRadialGradient(cx,cby-wax-f*.5,0,cx,cby-wax-f*.5,f*3);fg.addColorStop(0,'rgba(255,220,140,.55)');fg.addColorStop(1,'rgba(255,220,140,0)');ctx.fillStyle=fg;ctx.fillRect(cx-f*3,cby-wax-f*3.5,f*6,f*6);ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.ellipse(cx,cby-wax-f*.6,f*.32,f*.75,0,0,7);ctx.fill()}
+  if(S.flash>0){ctx.fillStyle=`rgba(180,20,40,${S.flash*.45})`;ctx.fillRect(0,0,W,H)}
+}
+
+/* ---------- loop ---------- */
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(S&&!['dead','win'].includes(S.phase)&&$('title').hidden){
+    if(S.phase!=='mgr')S.light-=dt*(1+.12*(TOP-S.floor));
+    if(S.light<=0){S.light=0;S.dark+=dt;if(S.dark>6){S.dark=0;hurt('Something brushes past you in the dark and its nails catch your arm.')}}
+    if(S.opened>=0)S.openT+=dt;
+    if(S.arm>0)S.arm=Math.min(1.4,S.arm+dt*2);
+    S.shake=Math.max(0,S.shake-dt*1.5);S.flash=Math.max(0,S.flash-dt*1.6);
+    S.pops.forEach(p=>p.a-=dt*1.2);S.pops=S.pops.filter(p=>p.a>0);
+    if(S.phase==='bell'&&S.ev){S.ev.t+=dt;if(S.ev.t>=S.ev.dur)endBell(false)}
+    if(S.phase==='hk'&&S.ev&&S.ev.stage==='answer'){S.ev.left-=dt;if(S.ev.left<=0)finishHk()}
+    $('hLight').style.width=S.light+'%';$('matchBtn').disabled=!S.matches||S.light>=100;
+  }
+  draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---------- input ---------- */
+function hit(e){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;return doorRects.findIndex(d=>x>=d.x-8&&x<=d.x+d.w+8&&y>=d.y-12&&y<=d.y+d.h+30)}
+document.addEventListener('pointerdown',e=>{if(S&&S.phase==='bell'&&$('title').hidden)endBell(true)},true);
+document.addEventListener('keydown',e=>{
+  if(!S||!$('title').hidden||!$('end').hidden)return;
+  if(S.phase==='bell'){endBell(true);return}
+  const k=e.key.toLowerCase();
+  if(k==='1'||k==='arrowleft')choose(0);else if(k==='2'||k==='arrowup')choose(1);else if(k==='3'||k==='arrowright')choose(2);
+  else if(k==='m')strike();else if(k==='k'||(k===' '&&!$('knock').hidden)){e.preventDefault();knock()}
+});
+cv.addEventListener('pointerdown',e=>{if(!S)return;const i=hit(e);if(i>=0)choose(i)});
+cv.addEventListener('pointermove',e=>{if(!S)return;hover=hit(e);cv.style.cursor=hover>=0&&S.phase==='choose'&&!S.doors[hover].used?'pointer':'default'});
+cv.addEventListener('pointerleave',()=>hover=-1);
+$('matchBtn').addEventListener('click',strike);
+$('knock').addEventListener('click',e=>{e.preventDefault();knock()});
+$('mgr').addEventListener('click',e=>{const b=e.target.closest('button');if(b)answer(b.dataset.a)});
+$('start').addEventListener('click',()=>{startAudio();$('title').hidden=true;newGame();$('tip').hidden=false});
+$('again').addEventListener('click',()=>{$('end').hidden=true;newGame()});
+newGame();S.phase='title';
+}
+</script>
+</body></html>

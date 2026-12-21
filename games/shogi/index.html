@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shogi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, tactile, a game room. IDEA: a kaya-wood shogi board on a lacquer table.
+   PICTURE: the board itself, with komadai stands. COLOUR and TYPE: lacquer ground, kaya wood, vermilion accent; Shippori Mincho kanji, Zen Kaku Gothic UI.
+   LAYOUT: board centre-stage, hands above/below, side panel with controls + move record; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#efe7d8,#17110e);--panel:light-dark(#fbf6ec,#241b16);--ink:light-dark(#2a1d14,#f1e6d4);--mut:light-dark(#7a6655,#a8957f);--line:light-dark(#dccdb5,#3a2c23);--acc:#c8372a;--wood:#e4b66a;--wood2:#d29c4f;--grid:#5a3a17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(14px,3vw,32px) max(3vw,12px);display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:clamp(16px,3vw,32px);align-items:start}
+header{grid-column:1/-1;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{font:800 clamp(30px,4vw,44px)/1.05 "Shippori Mincho B1",serif;margin:0;letter-spacing:.01em}
+h1 span{color:var(--acc)}
+.sub{color:var(--mut)}
+.play{display:flex;flex-direction:column;align-items:center;gap:10px}
+.stand{width:min(100%,600px);min-height:58px;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:linear-gradient(#c58d45,#a8722f);box-shadow:inset 0 1px 0 #f1c98a,0 3px 0 #6b4520,0 8px 18px #0004;flex-wrap:wrap}
+.stand .who{font-size:13px;font-weight:700;color:#3a230e;margin-right:6px;white-space:nowrap}
+.stand .empty{font-size:13px;color:#4d3014;opacity:.7}
+.hp{position:relative;width:44px;height:48px;cursor:pointer;border:0;background:none;padding:0;border-radius:6px}
+.hp.sel{background:#fff6;outline:2px solid var(--acc)}
+.hp .n{position:absolute;right:-4px;bottom:-2px;background:var(--acc);color:#fff;font-size:12px;font-weight:700;border-radius:9px;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 4px}
+.boardbox{position:relative;width:min(100%,600px);padding:22px 26px 10px 10px;background:linear-gradient(135deg,#e9bf76,#d8a457 55%,#cf9a4c);border-radius:6px;box-shadow:0 2px 0 #f6d9a4 inset,0 10px 0 #8a5a27,0 18px 40px #0006}
+.files,.ranks{position:absolute;font:600 13px "Shippori Mincho B1",serif;color:#5a3a17}
+.files{top:3px;left:10px;right:26px;display:grid;grid-template-columns:repeat(9,1fr);text-align:center}
+.ranks{top:22px;bottom:10px;right:6px;display:grid;grid-template-rows:repeat(9,1fr);align-items:center}
+.board{position:relative;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,minmax(0,1fr));aspect-ratio:9/9.8;border:2px solid var(--grid);background:repeating-linear-gradient(92deg,#0000 0 7px,#a66f2a14 7px 9px)}
+.cell{position:relative;border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cell:nth-child(9n){border-right:0}.cell:nth-child(n+73){border-bottom:0}
+.cell.last{background:#c8372a2e}
+.cell.sel{background:#fff7}
+.cell.tg::after{content:"";position:absolute;width:26%;height:24%;border-radius:50%;background:#2e6b3ab0}
+.cell.tg.cap::after{width:88%;height:88%;background:none;border:3px solid #2e6b3ab0;border-radius:50%}
+.cell.chk{background:radial-gradient(circle,#ff2d1f99,#ff2d1f22 70%)}
+.star{position:absolute;width:7px;height:7px;background:var(--grid);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.pw{width:88%;height:92%;filter:drop-shadow(0 1px 0 #7a5326) drop-shadow(1px 2px 1.5px #0005);pointer-events:none;display:flex;align-items:center;justify-content:center}
+.pw.rev{transform:rotate(180deg)}
+.pc{width:100%;height:100%;clip-path:polygon(50% 0,84% 13%,100% 100%,0 100%,16% 13%);background:linear-gradient(170deg,#fbe5b4,#efcd88 60%,#e2b871);display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:10%;color:#1c120b;font:800 clamp(14px,3.6vw,27px)/1 "Shippori Mincho B1",serif}
+.pc.pr{color:var(--acc)}
+.pc .l{font:700 clamp(8px,1.3vw,10px)/1 "Zen Kaku Gothic New",sans-serif;margin-top:2px;opacity:.75}
+.nolab .pc .l{display:none}
+.hp .pw{width:100%;height:100%}.hp .pc{font-size:22px}
+.status{width:min(100%,600px);text-align:center;font-weight:700;min-height:24px}
+.status.win{color:#2e8b47}.status.lose,.status.chk{color:var(--acc)}
+.think{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:8px;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.2}}
+</style>
+<div class="wrap">
+<header><h1>将棋 <span>Shogi</span></h1><div class="sub">Japanese chess — capture pieces and drop them back as your own.</div></header>
+<div class="play">
+  <div class="stand" id="topStand"></div>
+  <div class="boardbox">
+    <div class="files" id="files"></div>
+    <div class="ranks" id="ranks"></div>
+    <div class="board" id="board"></div>
+  </div>
+  <div class="stand" id="botStand"></div>
+  <div class="status" id="status"></div>
+</div>
+<style>
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font:700 16px/1.2 "Zen Kaku Gothic New",sans-serif;margin:0 0 10px}
+.lv{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lv button,.seg button,.btn{min-height:44px;border:1px solid var(--line);background:transparent;border-radius:8px;cursor:pointer;padding:6px 8px;text-align:left}
+.lv button b{display:block;font-size:14px}.lv button small{color:var(--mut);font-size:12px}
+.lv button.on,.seg button.on{border-color:var(--acc);background:#c8372a18;box-shadow:inset 0 0 0 1px var(--acc)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.seg button{text-align:center}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{flex:1;text-align:center;font-weight:700}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+label.ck{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;cursor:pointer}
+label.ck input{width:18px;height:18px;accent-color:var(--acc)}
+.log{max-height:240px;overflow:auto;display:grid;grid-template-columns:auto 1fr 1fr;gap:2px 10px;font-variant-numeric:tabular-nums;font-size:14px}
+.log .n{color:var(--mut);text-align:right}
+.log .empty{grid-column:1/-1;color:var(--mut)}
+details{font-size:14px}details summary{cursor:pointer;font-weight:700;min-height:28px}
+details ul{padding-left:18px;margin:8px 0 0}details li{margin:3px 0}
+.modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:9}
+.modal.on{display:flex}
+.mbox{background:var(--panel);border-radius:14px;padding:20px;text-align:center;box-shadow:0 20px 50px #0008;max-width:90vw}
+.mbox h3{margin:0 0 12px;font-size:18px}
+.mbox .opts{display:flex;gap:14px;justify-content:center}
+.mbox .opt{width:90px;height:110px;border:2px solid var(--line);border-radius:10px;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px}
+.mbox .opt:hover{border-color:var(--acc)}
+.mbox .opt .pw{width:56px;height:62px}.mbox .opt .pc{font-size:28px}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
+@media(max-width:520px){.boardbox{padding:20px 20px 6px 4px}.ranks{right:3px;font-size:11px}.files{left:4px;right:20px;font-size:11px}.hp{width:36px;height:40px}.hp .pc{font-size:18px}}
+</style>
+<aside>
+  <div class="card">
+    <h2>Difficulty</h2>
+    <div class="lv" id="levels">
+      <button data-l="0"><b>Beginner</b><small>Plays almost randomly</small></button>
+      <button data-l="1"><b>Easy</b><small>Grabs material, 1 move ahead</small></button>
+      <button data-l="2"><b>Medium</b><small>Looks 2 moves ahead</small></button>
+      <button data-l="3"><b>Hard</b><small>Deep search, ~3s per move</small></button>
+    </div>
+    <div class="seg" id="sides">
+      <button data-s="1">Play first ☗</button>
+      <button data-s="-1">Play second ☖</button>
+    </div>
+    <div class="row">
+      <button class="btn pri" id="newBtn">New game</button>
+      <button class="btn" id="undoBtn">Undo</button>
+    </div>
+    <label class="ck"><input type="checkbox" id="labels" checked> Show English letters on pieces</label>
+  </div>
+  <div class="card">
+    <h2>Moves</h2>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="card">
+    <details>
+      <summary>How the pieces move</summary>
+      <ul>
+        <li><b>K 王</b> King: one step any direction.</li>
+        <li><b>R 飛</b> Rook: any distance straight. Promoted 龍 adds one diagonal step.</li>
+        <li><b>B 角</b> Bishop: any distance diagonally. Promoted 馬 adds one straight step.</li>
+        <li><b>G 金</b> Gold: one step any way except diagonally backward.</li>
+        <li><b>S 銀</b> Silver: one step forward or any diagonal.</li>
+        <li><b>N 桂</b> Knight: jumps two forward and one sideways.</li>
+        <li><b>L 香</b> Lance: any distance straight forward.</li>
+        <li><b>P 歩</b> Pawn: one step forward; captures the same way.</li>
+        <li>Entering, moving inside or leaving the far three ranks lets a piece promote (red). Promoted S, N, L, P move like Gold.</li>
+        <li>Captured pieces go to your stand; click one to drop it on any empty square. No two unpromoted pawns in one file, and a pawn drop may not give immediate checkmate.</li>
+      </ul>
+    </details>
+  </div>
+</aside>
+</div>
+<div class="modal" id="promo"><div class="mbox"><h3>Promote this piece?</h3><div class="opts" id="promoOpts"></div></div></div>
+
+<script>
+{
+// ================= ENGINE (also runs inside a Web Worker) =================
+function ShogiEngine(){
+  const VAL=[0,100,430,450,640,690,890,1040,0,420,630,640,670,1150,1300];
+  const HV=[0,115,480,510,720,780,1110,1270];
+  const O4=[[-1,0],[1,0],[0,-1],[0,1]],D4=[[-1,-1],[-1,1],[1,-1],[1,1]];
+  const GOLD=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,0]];
+  const STEPS=[[],[[-1,0]],[],[[-2,-1],[-2,1]],[[-1,-1],[-1,0],[-1,1],[1,-1],[1,1]],GOLD,[],[],O4.concat(D4),GOLD,GOLD,GOLD,GOLD,O4,D4];
+  const SLIDES=[[],[],[[-1,0]],[],[],[],D4,O4,[],[],[],[],[],D4,O4];
+  const PROM=[0,9,10,11,12,0,13,14,0,0,0,0,0,0,0];
+  const UNP=[0,1,2,3,4,5,6,7,8,1,2,3,4,6,7];
+  const DIRS=O4.concat(D4);
+  const stepT=[],slideT=[];
+  for(let t=0;t<15;t++){stepT[t]=new Uint8Array(9);slideT[t]=new Uint8Array(9);
+    for(const [r,c] of STEPS[t]) if(Math.abs(r)<=1) stepT[t][(r+1)*3+c+1]=1;
+    for(const [r,c] of SLIDES[t]) slideT[t][(r+1)*3+c+1]=1;}
+  const bd=new Int8Array(81),hd=new Int8Array(18),ks=[0,0];let turn=1;
+  const MATE=100000,INF=1e9;
+  function load(b,h,t){for(let i=0;i<81;i++){bd[i]=b[i];if(b[i]===8)ks[0]=i;if(b[i]===-8)ks[1]=i;}for(let i=0;i<18;i++)hd[i]=h[i];turn=t;}
+  function attacked(sq,by){
+    const r=(sq/9)|0,c=sq%9,kr=r+2*by;
+    if(kr>=0&&kr<9){if(c>0&&bd[kr*9+c-1]===3*by)return true;if(c<8&&bd[kr*9+c+1]===3*by)return true;}
+    for(let d=0;d<8;d++){const dr=DIRS[d][0],dc=DIRS[d][1];let rr=r+dr,cc=c+dc,k=1;
+      while(rr>=0&&rr<9&&cc>=0&&cc<9){const p=bd[rr*9+cc];
+        if(p){if(p*by>0){const t=p*by,idx=(-dr*by+1)*3+(-dc+1);if(k===1&&stepT[t][idx])return true;if(slideT[t][idx])return true;}break;}
+        rr+=dr;cc+=dc;k++;}}
+    return false;
+  }
+  function add(f,to,t,r,rr,s,prune,out){
+    const rf=s>0?r:8-r,rt=s>0?rr:8-rr;
+    if(PROM[t]&&(rf<3||rt<3)){out.push(f|to<<7|1<<14);
+      const must=((t===1||t===2)&&rt===0)||(t===3&&rt<2);
+      if(!must&&!(prune&&(t===1||t===6||t===7)))out.push(f|to<<7);}
+    else out.push(f|to<<7);
+  }
+  function gen(s,caps,prune,out){
+    for(let sq=0;sq<81;sq++){const p=bd[sq];if(p*s<=0)continue;const t=p*s,r=(sq/9)|0,c=sq%9;
+      const st=STEPS[t];for(let i=0;i<st.length;i++){const rr=r+st[i][0]*s,cc=c+st[i][1];if(rr<0||rr>8||cc<0||cc>8)continue;const to=rr*9+cc,q=bd[to];if(q*s>0||(caps&&!q))continue;add(sq,to,t,r,rr,s,prune,out);}
+      const sl=SLIDES[t];for(let i=0;i<sl.length;i++){const dr=sl[i][0]*s,dc=sl[i][1];let rr=r+dr,cc=c+dc;
+        while(rr>=0&&rr<9&&cc>=0&&cc<9){const to=rr*9+cc,q=bd[to];if(q*s>0)break;if(!caps||q)add(sq,to,t,r,rr,s,prune,out);if(q)break;rr+=dr;cc+=dc;}}}
+    if(caps)return out;
+    const h=s>0?0:9;let pc=0;
+    for(let sq=0;sq<81;sq++)if(bd[sq]===s)pc|=1<<(sq%9);
+    for(let t=7;t>=1;t--){if(hd[h+t]<=0)continue;
+      for(let sq=0;sq<81;sq++){if(bd[sq])continue;const r=(sq/9)|0,rel=s>0?r:8-r;
+        if((t===1||t===2)&&rel===0)continue;if(t===3&&rel<2)continue;if(t===1&&(pc>>(sq%9)&1))continue;
+        out.push((81+t)|sq<<7);}}
+    return out;
+  }
+  function make(m){
+    const f=m&127,to=(m>>7)&127,pr=(m>>14)&1,s=turn,h=s>0?0:9;let cap=0,orig=0;
+    if(f>80){const t=f-81;bd[to]=t*s;hd[h+t]--;}
+    else{orig=bd[f];cap=bd[to];bd[f]=0;const t=orig*s;bd[to]=pr?PROM[t]*s:orig;if(t===8)ks[s>0?0:1]=to;if(cap)hd[h+UNP[-cap*s]]++;}
+    turn=-s;return (cap+20)|((orig+20)<<6);
+  }
+  function unmake(m,u){
+    turn=-turn;const s=turn,f=m&127,to=(m>>7)&127,h=s>0?0:9,cap=(u&63)-20,orig=(u>>6)-20;
+    if(f>80){bd[to]=0;hd[h+f-81]++;}
+    else{bd[f]=orig;bd[to]=cap;if(orig*s===8)ks[s>0?0:1]=f;if(cap)hd[h+UNP[-cap*s]]--;}
+  }
+  const inCheck=s=>attacked(ks[s>0?0:1],-s);
+  function hasLegal(){const s=turn,a=gen(s,false,false,[]);
+    for(const m of a){const u=make(m);const ok=!inCheck(s);unmake(m,u);if(ok)return true;}return false;}
+  function legalMoves(){const s=turn,a=gen(s,false,false,[]),res=[];
+    for(const m of a){const u=make(m);let ok=!inCheck(s);
+      if(ok&&(m&127)===82&&inCheck(-s)&&!hasLegal())ok=false; // no pawn-drop mate
+      unmake(m,u);if(ok)res.push(m);}
+    return res;}
+  function evaluate(){
+    let sc=0;const k0r=(ks[0]/9)|0,k0c=ks[0]%9,k1r=(ks[1]/9)|0,k1c=ks[1]%9;
+    for(let sq=0;sq<81;sq++){const p=bd[sq];if(!p)continue;const s=p>0?1:-1,t=p*s;sc+=s*VAL[t];if(t===8)continue;
+      const r=(sq/9)|0,c=sq%9;
+      const dO=s>0?Math.max(Math.abs(r-k0r),Math.abs(c-k0c)):Math.max(Math.abs(r-k1r),Math.abs(c-k1c));
+      const dE=s>0?Math.max(Math.abs(r-k1r),Math.abs(c-k1c)):Math.max(Math.abs(r-k0r),Math.abs(c-k0c));
+      let b=0;if((t===4||t===5||(t>=9&&t<=12))&&dO<=2)b+=30;if(dE<=2)b+=(t===6||t===7||t>=13)?32:20;else if(dE<=3)b+=8;
+      sc+=s*b;}
+    for(let t=1;t<8;t++)sc+=HV[t]*(hd[t]-hd[9+t]);
+    return sc;
+  }
+  let nodes=0,deadline=0,stop=false;const killers=[];
+  function mscore(m,ply){const f=m&127,to=(m>>7)&127,cap=bd[to];let v=0;
+    if(cap)v=100000+VAL[Math.abs(cap)]*10-(f>80?0:VAL[Math.abs(bd[f])]);
+    if(m>>14&1)v+=5000;
+    const k=killers[ply];if(k&&(k[0]===m||k[1]===m))v+=20000;
+    if(f>80)v-=50;return v;}
+  function sortMoves(ms,ply){const sc=ms.map(m=>mscore(m,ply));const idx=ms.map((_,i)=>i).sort((a,b)=>sc[b]-sc[a]);return idx.map(i=>ms[i]);}
+  function tick(){if((++nodes&2047)===0&&Date.now()>deadline)stop=true;}
+  function qs(alpha,beta,ply,qd){
+    tick();if(stop)return 0;
+    const ms=gen(turn,true,true,[]);
+    for(const m of ms)if(Math.abs(bd[(m>>7)&127])===8)return MATE-ply;
+    const sp=evaluate()*turn;if(sp>=beta)return sp;if(sp>alpha)alpha=sp;if(qd>=6)return sp;
+    for(const m of sortMoves(ms,60)){const u=make(m);const v=-qs(-beta,-alpha,ply+1,qd+1);unmake(m,u);if(stop)return 0;
+      if(v>=beta)return v;if(v>alpha)alpha=v;}
+    return alpha;
+  }
+  function ab(depth,alpha,beta,ply){
+    if(depth<=0)return qs(alpha,beta,ply,0);
+    tick();if(stop)return 0;
+    const ms=gen(turn,false,true,[]);
+    for(const m of ms){if((m&127)<81&&Math.abs(bd[(m>>7)&127])===8)return MATE-ply;}
+    let best=-INF;
+    for(const m of sortMoves(ms,ply)){const u=make(m);const v=-ab(depth-1,-beta,-alpha,ply+1);unmake(m,u);if(stop)return 0;
+      if(v>best)best=v;if(v>alpha)alpha=v;
+      if(alpha>=beta){if(!bd[(m>>7)&127]){const k=killers[ply]||(killers[ply]=[0,0]);if(k[0]!==m){k[1]=k[0];k[0]=m;}}break;}}
+    return best;
+  }
+  function think(level){
+    const root=legalMoves();if(!root.length)return 0;
+    const pick=a=>a[Math.floor(Math.random()*a.length)];
+    if(level===0){const caps=root.filter(m=>(m&127)<81&&bd[(m>>7)&127]);
+      if(caps.length&&Math.random()<0.45)return pick(caps);
+      const nd=root.filter(m=>(m&127)<81);return pick(Math.random()<0.75&&nd.length?nd:root);}
+    const cfg=[null,{d:1,t:1500,n:170},{d:2,t:2500,n:35},{d:7,t:3000,n:0}][level];
+    nodes=0;stop=false;killers.length=0;deadline=Date.now()+cfg.t;
+    let order=sortMoves(root,0),bestM=order[0];
+    for(let d=1;d<=cfg.d;d++){
+      let alpha=-INF,bm=0,bs=-INF;const sc=new Map();
+      for(const m of order){const u=make(m);
+        let v=cfg.n?-ab(d-1,-INF,INF,1):-ab(d-1,-INF,-alpha,1);unmake(m,u);if(stop)break;
+        if(cfg.n&&Math.abs(v)<MATE-100)v+=(Math.random()*2-1)*cfg.n;
+        sc.set(m,v);if(v>bs){bs=v;bm=m;}if(v>alpha)alpha=v;}
+      if(stop){if(bm&&sc.size>0&&bm!==order[0]&&bs>(sc.get(order[0])??-INF))bestM=bm;break;}
+      bestM=bm;order=order.slice().sort((a,b)=>(sc.get(b)??-INF)-(sc.get(a)??-INF));
+      if(bs>MATE-100)break;
+      if(d>=2&&Date.now()>deadline-cfg.t*0.55&&!cfg.n)break;
+    }
+    return bestM;
+  }
+  return {load,legalMoves,make,inCheck,think,hasLegal,get bd(){return bd},get hd(){return hd},get turn(){return turn},UNP,PROM};
+}
+
+// ================= UI =================
+const E=ShogiEngine();
+const KANJI=[ "", "歩","香","桂","銀","金","角","飛","玉","と","杏","圭","全","馬","龍"];
+const LET=["","P","L","N","S","G","B","R","K","+P","+L","+N","+S","+B","+R"];
+const START=["-2,-3,-4,-5,-8,-5,-4,-3,-2","0,-7,0,0,0,0,0,-6,0","-1,-1,-1,-1,-1,-1,-1,-1,-1","0,0,0,0,0,0,0,0,0","0,0,0,0,0,0,0,0,0","0,0,0,0,0,0,0,0,0","1,1,1,1,1,1,1,1,1","0,6,0,0,0,0,0,7,0","2,3,4,5,8,5,4,3,2"].join(",").split(",").map(Number);
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem("shogi_"+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem("shogi_"+k,JSON.stringify(v))}catch{}}};
+let level=store.get("level",1),human=store.get("side",1),showLab=store.get("lab",true);
+let hist=[],log=[],keys=[],last=null,sel=null,targets=[],legal=[],over=null,thinking=false,reqId=0;
+
+let worker=null;
+try{const src=ShogiEngine.toString()+"\nconst W=ShogiEngine();onmessage=e=>{const d=e.data;W.load(d.bd,d.hd,d.turn);postMessage({id:d.id,m:W.think(d.level)});};";
+  worker=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
+  worker.onmessage=e=>{if(e.data.id===reqId)aiPlay(e.data.m)};
+  worker.onerror=()=>{worker=null;if(thinking)runSync(reqId)};
+}catch(e){worker=null}
+
+const sqName=sq=>(9-sq%9)+"abcdefghi"[(sq/9)|0];
+function pieceHTML(p,rev){const t=Math.abs(p);const k=t===8&&p>0?"王":KANJI[t];
+  return `<div class="pw${rev?" rev":""}" style="transform:${rev?"rotate(180deg) ":""}scale(${[0,.84,.88,.88,.92,.92,.96,.96,1,.84,.88,.88,.92,.96,.96][t]})"><div class="pc${t>8?" pr":""}">${k}<span class="l">${LET[t]}</span></div></div>`;}
+const viewSq=i=>human===1?i:80-i;
+const key=()=>Array.from(E.bd).join(",")+"|"+Array.from(E.hd).join(",")+"|"+E.turn;
+
+function notation(m,lg){
+  const f=m&127,to=(m>>7)&127,pr=m>>14&1,mark=E.turn===1?"☗":"☖";
+  if(f>80)return mark+LET[f-81]+"*"+sqName(to);
+  const p=Math.abs(E.bd[f]),cap=E.bd[to];
+  const amb=lg.some(o=>(o&127)!==f&&(o&127)<81&&((o>>7)&127)===to&&Math.abs(E.bd[o&127])===p);
+  const couldP=!pr&&lg.some(o=>(o&127)===f&&((o>>7)&127)===to&&(o>>14&1));
+  return mark+LET[p]+(amb?sqName(f):"")+(cap?"x":"-")+sqName(to)+(pr?"+":couldP?"=":"");
+}
+
+function render(){
+  document.body.classList.toggle("nolab",!showLab);
+  const fl=[9,8,7,6,5,4,3,2,1],rk="一二三四五六七八九".split("");
+  $("files").innerHTML=(human===1?fl:fl.slice().reverse()).map(x=>`<span>${x}</span>`).join("");
+  $("ranks").innerHTML=(human===1?rk:rk.slice().reverse()).map(x=>`<span>${x}</span>`).join("");
+  const chkSq=(!over||over.type==="mate")&&E.inCheck(E.turn)?Array.from(E.bd).indexOf(8*E.turn):-1;
+  const tset=new Set(targets.map(m=>(m>>7)&127));
+  let h="";
+  for(let i=0;i<81;i++){const sq=viewSq(i),p=E.bd[sq];
+    const cls=["cell"];if(last&&(last.to===sq||last.from===sq))cls.push("last");if(sel===sq)cls.push("sel");
+    if(tset.has(sq)){cls.push("tg");if(p)cls.push("cap");}if(sq===chkSq)cls.push("chk");
+    h+=`<div class="${cls.join(" ")}" data-sq="${sq}" role="button" aria-label="${sqName(sq)}">${p?pieceHTML(p,Math.sign(p)!==human):""}</div>`;}
+  h+=[[3,3],[3,6],[6,3],[6,6]].map(([r,c])=>`<i class="star" style="left:${c/9*100}%;top:${r/9*100}%"></i>`).join("");
+  $("board").innerHTML=h;
+  standHTML($("botStand"),human,true);standHTML($("topStand"),-human,false);
+  $("log").innerHTML=log.length?log.map((m,i)=>i%2?"":`<span class="n">${i/2+1}.</span><span>${m}</span><span>${log[i+1]||""}</span>`).join(""):`<span class="empty">No moves yet.</span>`;
+  $("log").scrollTop=1e6;
+  const st=$("status");st.className="status";
+  if(over){st.textContent=over.msg;st.classList.add(over.cls);}
+  else if(thinking){st.innerHTML=`<span class="think"></span>Computer is thinking…`;}
+  else{const c=E.inCheck(E.turn);st.textContent=E.turn===human?(c?"Check! Your move.":"Your move."):"";if(c)st.classList.add("chk");}
+  document.querySelectorAll("#levels button").forEach(b=>b.classList.toggle("on",+b.dataset.l===level));
+  document.querySelectorAll("#sides button").forEach(b=>b.classList.toggle("on",+b.dataset.s===human));
+  $("undoBtn").disabled=!hist.length;
+}
+function standHTML(el,s,mine){
+  const h=s>0?0:9,order=[7,6,5,4,3,2,1];
+  const who=mine?"You":"Computer";const mk=s>0?"☗":"☖";
+  const items=order.filter(t=>E.hd[h+t]>0).map(t=>`<button class="hp${mine&&sel==="d"+t?" sel":""}" data-drop="${mine?t:""}" aria-label="${LET[t]} in hand, ${E.hd[h+t]}">${pieceHTML(t*s,!mine)}${E.hd[h+t]>1?`<span class="n">${E.hd[h+t]}</span>`:""}</button>`).join("");
+  el.innerHTML=`<span class="who">${mk} ${who}</span>`+(items||`<span class="empty">No pieces in hand</span>`);
+}
+
+function snapshot(){return{bd:Array.from(E.bd),hd:Array.from(E.hd),turn:E.turn,log:log.length,last,keys:keys.length};}
+function doMove(m){
+  hist.push(snapshot());
+  log.push(notation(m,legal));
+  const f=m&127,to=(m>>7)&127;last={from:f>80?-1:f,to};
+  E.make(m);sel=null;targets=[];
+  const k=key();keys.push(k);
+  legal=E.legalMoves();
+  if(!legal.length){const humanWon=E.turn!==human;over={type:"mate",msg:humanWon?"Checkmate — you win!":"Checkmate — the computer wins.",cls:humanWon?"win":"lose"};}
+  else if(keys.filter(x=>x===k).length>=4)over={type:"draw",msg:"Draw by repetition (sennichite).",cls:""};
+  render();
+  if(!over&&E.turn!==human)aiStart();
+}
+function aiStart(){
+  thinking=true;render();const id=++reqId;
+  if(worker){worker.postMessage({id,bd:Array.from(E.bd),hd:Array.from(E.hd),turn:E.turn,level});}
+  else setTimeout(()=>runSync(id),60);
+}
+function runSync(id){if(id!==reqId)return;const W=ShogiEngine();W.load(E.bd,E.hd,E.turn);const m=W.think(level);if(id===reqId)aiPlay(m);}
+function aiPlay(m){
+  const delay=level<2?350:0;
+  setTimeout(()=>{if(!thinking)return;thinking=false;if(m&&legal.includes(m))doMove(m);else render();},delay);
+}
+
+function newGame(){
+  reqId++;thinking=false;E.load(START,new Array(18).fill(0),1);
+  hist=[];log=[];keys=[key()];last=null;sel=null;targets=[];over=null;legal=E.legalMoves();
+  render();if(E.turn!==human)aiStart();
+}
+function undo(){
+  if(!hist.length)return;reqId++;thinking=false;
+  let s;do{s=hist.pop();}while(hist.length&&s.turn!==human);
+  E.load(s.bd,s.hd,s.turn);log.length=s.log;keys.length=s.keys;last=s.last;over=null;sel=null;targets=[];legal=E.legalMoves();
+  render();if(E.turn!==human)aiStart();
+}
+
+$("board").addEventListener("click",e=>{
+  const c=e.target.closest(".cell");if(!c||over||thinking||E.turn!==human)return;
+  const sq=+c.dataset.sq;
+  const ms=targets.filter(m=>((m>>7)&127)===sq);
+  if(ms.length===1)return doMove(ms[0]);
+  if(ms.length>1)return askPromo(ms);
+  if(E.bd[sq]*human>0&&sel!==sq){sel=sq;targets=legal.filter(m=>(m&127)===sq);}
+  else{sel=null;targets=[];}
+  render();
+});
+$("botStand").addEventListener("click",e=>{
+  const b=e.target.closest(".hp");if(!b||!b.dataset.drop||over||thinking||E.turn!==human)return;
+  const t=+b.dataset.drop;
+  if(sel==="d"+t){sel=null;targets=[];}else{sel="d"+t;targets=legal.filter(m=>(m&127)===81+t);}
+  render();
+});
+function askPromo(ms){
+  const f=ms[0]&127,t=Math.abs(E.bd[f]),s=human;
+  const yes=ms.find(m=>m>>14&1),no=ms.find(m=>!(m>>14&1));
+  $("promoOpts").innerHTML=`<button class="opt" data-m="${yes}">${pieceHTML(E.PROM[t]*s,false)}Promote</button><button class="opt" data-m="${no}">${pieceHTML(t*s,false)}Keep</button>`;
+  $("promo").classList.add("on");$("promoOpts").querySelector("button").focus();
+}
+$("promoOpts").addEventListener("click",e=>{const b=e.target.closest(".opt");if(!b)return;$("promo").classList.remove("on");doMove(+b.dataset.m);});
+$("promo").addEventListener("click",e=>{if(e.target.id==="promo"){$("promo").classList.remove("on");}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){$("promo").classList.remove("on");sel=null;targets=[];render();}});
+$("levels").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;level=+b.dataset.l;store.set("level",level);render();});
+$("sides").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=+b.dataset.s;if(s===human)return;human=s;store.set("side",human);newGame();});
+$("newBtn").addEventListener("click",newGame);
+$("undoBtn").addEventListener("click",undo);
+$("labels").checked=showLab;
+$("labels").addEventListener("change",e=>{showLab=e.target.checked;store.set("lab",showLab);render();});
+newGame();
+}
+</script>
+</body>
+</html>

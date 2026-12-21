@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ramen-ya 3D</title>
+<meta name="claude:search" content="A first-person 3D ramen shop cooking simulator built with Three.js. Walk around the kitchen with WASD or a touch joystick, pick up bowls, ladle tare and soup, boil and drain noodles, fry miso soup in a wok, add toppings and serve customers at the counter. Prep broth, tare and toppings step by step, set prices, buy ingredients and unlock ten ramen recipes. Similar to Cooking Simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#120c09;--panel:rgba(26,17,13,.88);--line:#4a3426;--ink:#f6ecdf;--dim:#bba895;--red:#d9412b;--gold:#f0b43c;--green:#5fbf5a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.4 "Zen Kaku Gothic New",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;background:#3a281d;border:1px solid #6b4b36;border-radius:7px;padding:6px 9px;cursor:pointer;min-height:32px}
+button:hover{background:#4d3424}button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button.pri{background:var(--red);border-color:#f06a52}button.ok{background:#2f5a2c;border-color:#5fbf5a}button.off{opacity:.45}button.sel{background:#6a4320;border-color:var(--gold)}
+.panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 10px;overflow:auto;backdrop-filter:blur(4px);z-index:3}
+h3{margin:0 0 6px;font-size:14px;color:var(--gold);font-weight:900}
+.bar{height:7px;background:#2a1d16;border-radius:4px;position:relative;overflow:hidden;margin-top:3px}.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--green);border-radius:4px}
+.small{font-size:12px;color:var(--dim)}.need{color:#ff8a76}.have{color:#9e9}
+.flash{animation:fl .6s infinite alternate}@keyframes fl{from{background:#7a2a1a}to{background:#c9402b}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#top{top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px}
+#top .stat{font-weight:900;font-size:16px;margin-right:6px;white-space:nowrap}#top .grow{flex:1}
+#top .phase{font-size:12px;padding:3px 8px;border-radius:20px;background:#3a281d}.nav{display:contents}
+#orders{top:calc(var(--tb,54px) + 8px);left:8px;width:240px;max-height:34vh}
+#status{top:calc(var(--tb,54px) + 8px);right:8px;width:270px;max-height:calc(100vh - var(--tb,54px) - 24px)}
+#card{left:8px;bottom:8px;width:330px;max-height:calc(64vh - 90px)}
+.tk{border:1px solid var(--line);border-radius:8px;padding:5px 7px;margin-bottom:5px;background:#21160f;cursor:pointer}.tk.foc{border-color:var(--gold)}
+.st{border-left:3px solid var(--green);padding:2px 0 2px 7px;margin-bottom:5px}.st.bad{border-color:var(--red)}
+.job{border:1px solid var(--line);border-radius:8px;padding:5px 7px;margin-bottom:5px;background:#21160f}
+ol.steps{margin:4px 0;padding-left:20px}ol.steps li{margin:2px 0;color:var(--dim)}ol.steps li.done{color:#8fd08a;text-decoration:line-through;text-decoration-color:#5a8a56}ol.steps li.next{color:#fff;font-weight:700}
+#hud{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:4;width:min(560px,70vw)}
+#prompt{background:rgba(20,13,9,.88);border:1px solid var(--gold);border-radius:10px;padding:7px 13px;font-weight:700;display:inline-block}#prompt:empty{display:none}
+#prompt.dis{border-color:#6b4b36;color:var(--dim);font-weight:500}#prompt kbd{background:var(--gold);color:#1a1008;border-radius:5px;padding:0 6px;margin-right:6px;font:900 12px sans-serif}
+#holding{margin-top:6px;font-size:13px;color:#f6ecdf;text-shadow:0 1px 3px #000}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;background:#fff;border-radius:50%;z-index:4;pointer-events:none;box-shadow:0 0 3px #000}
+#cross.on{width:16px;height:16px;margin:-8px 0 0 -8px;background:none;border:3px solid var(--gold)}
+#lockhint{position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:4;pointer-events:none;background:rgba(20,13,9,.85);border:1px solid var(--gold);border-radius:12px;padding:10px 16px;text-align:center;display:none}
+#guide{position:fixed;z-index:6;pointer-events:none;transform:translate(-50%,-100%);display:none;background:rgba(20,13,9,.9);border:2px solid #ffc23a;border-radius:10px;padding:4px 10px;font-weight:700;font-size:13px;white-space:nowrap;color:#ffe2a0;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#guide #guideArrow{display:none}#guide.edge{transform:translate(-50%,-50%);display:flex!important;align-items:center;gap:6px}#guide.edge #guideArrow{display:inline-block;font-size:26px;color:#ffc23a}#guide.edge{font-size:14px;padding:6px 12px;box-shadow:0 0 0 3px rgba(255,194,58,.25)}
+body.m #guide{font-size:12px}
+small.kh{display:inline-block;margin-left:5px;padding:0 4px;border-radius:4px;background:#1a1008;color:var(--gold);font:700 10px sans-serif;vertical-align:1px}
+body.playing,body.playing *{cursor:none!important}body.playing #orders,body.playing #status,body.playing #card,body.playing #top{pointer-events:none}
+#mob,#mtabs{display:none}
+#joy{position:fixed;left:18px;bottom:22px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.09);border:2px solid rgba(255,255,255,.25);z-index:5;touch-action:none}
+#knob{position:absolute;left:39px;top:39px;width:50px;height:50px;border-radius:50%;background:rgba(240,180,60,.75);pointer-events:none}
+#useBtn{position:fixed;right:20px;bottom:34px;width:88px;height:88px;border-radius:50%;font-weight:900;font-size:16px;background:var(--red);border:2px solid #f6a08e;z-index:5}
+#dropBtn{position:fixed;right:118px;bottom:22px;width:58px;height:58px;border-radius:50%;font-size:12px;z-index:5}
+body.m #orders,body.m #status,body.m #card{display:none;left:6px;right:6px;width:auto;top:calc(var(--tb,54px) + 48px);bottom:auto;max-height:48vh}
+body.m[data-mp=orders] #orders,body.m[data-mp=status] #status,body.m[data-mp=card] #card{display:block}
+body.m #mob{display:block}body.m #mtabs{display:flex;position:fixed;top:calc(var(--tb,54px) + 6px);left:6px;right:6px;gap:5px;z-index:4}
+#mtabs button{flex:1;min-height:34px;padding:3px 6px;font-size:12px;background:rgba(58,40,29,.9);position:relative}
+#mtabs .dot{position:absolute;top:-5px;right:-3px;min-width:17px;height:17px;border-radius:9px;background:var(--red);font-size:10px;line-height:17px}
+body.m #top{left:4px;right:4px;top:4px;padding:4px 6px;gap:4px}body.m #top .stat{font-size:13px;margin-right:0}
+body.m #top .phase,body.m #top .stars{display:none}body.m #top .phase.flash{display:inline}
+body.m #top .nav{display:flex;gap:4px;overflow-x:auto;width:100%;scrollbar-width:none}body.m #top .nav button{flex:none;min-height:34px;padding:3px 8px}
+body.m #hud{bottom:150px;width:calc(100vw - 30px)}body.m #prompt{font-size:13px}
+#modal{position:fixed;inset:0;background:rgba(8,5,3,.72);display:none;align-items:center;justify-content:center;z-index:20;padding:12px}
+#modal .box{background:#1d140f;border:1px solid #6b4b36;border-radius:14px;max-width:980px;width:100%;max-height:92vh;overflow:auto;padding:18px 20px;position:relative;-webkit-user-select:text;user-select:text}
+#modal h2{font-size:26px;line-height:1.1;margin:0 0 8px;color:var(--gold);font-weight:900}#modal .x{position:absolute;right:12px;top:10px}
+body.m #modal{padding:0}body.m #modal .box{max-height:100dvh;height:100dvh;border-radius:0;padding:14px 14px 30px}body.m #modal .x{position:sticky;float:right;top:0;z-index:2}body.m #modal h2{font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}body.m .grid{grid-template-columns:minmax(0,1fr)}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;background:#251912}.card h4{margin:0 0 4px;font-size:15px}
+.card ol{margin:4px 0 6px;padding-left:20px;font-size:12px;color:var(--dim)}
+table{border-collapse:collapse;width:100%}td,th{padding:5px 6px;border-bottom:1px solid #3a281d;text-align:left;font-size:13px}.scroll{overflow-x:auto}
+input[type=range]{width:100%;accent-color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+#toasts{position:fixed;left:50%;transform:translateX(-50%);top:64px;z-index:30;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:min(520px,92vw)}
+body.m #toasts{top:auto;bottom:250px}
+.toast{background:rgba(30,20,14,.95);border:1px solid var(--gold);border-radius:9px;padding:7px 12px;font-size:13px;animation:tin .25s}@keyframes tin{from{opacity:0;transform:translateY(-6px)}}
+.bub{position:fixed;z-index:2;background:#fff;color:#222;border-radius:12px;padding:3px 8px;font-size:12px;font-weight:700;transform:translate(-50%,-100%);white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px #0006}
+.title-art{font-size:52px;font-weight:900;line-height:1.05;color:#fff}.title-art span{color:var(--red)}body.m .title-art{font-size:40px}
+kbd.k{background:#3a281d;border:1px solid #6b4b36;border-radius:5px;padding:0 6px;font:700 12px sans-serif}
+</style>
+<div id="top" class="panel"></div>
+<div id="mtabs"></div>
+<div id="orders" class="panel"></div>
+<div id="status" class="panel"></div>
+<div id="card" class="panel"></div>
+<div id="cross"></div>
+<div id="lockhint"><b>Click or press any key to keep cooking</b><div class="small">Mouse look · W A S D move · Shift run · E use · F fold · Q put down · R next order<br>1 pause · 2 / 3 / 4 speed · B recipes · P prep · I pantry · M prices · O open · G guide · H help · Esc frees the mouse</div></div>
+<div id="guide"><span id="guideArrow">➜</span><span id="guideTxt"></span></div>
+<div id="hud"><div id="prompt"></div><div id="holding"></div></div>
+<div id="mob"><div id="joy"><div id="knob"></div></div><button id="dropBtn" data-a="drop">⤓ Put down</button><button id="useBtn" data-a="use">✋ Use</button></div>
+<div id="modal"><div class="box"></div></div>
+<div id="toasts"></div>
+<div id="bubbles"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+// ================= CONSTANTS =================
+const GMIN = 0.75;       // shop clock: 1 sim-second = 45 game seconds (half speed)
+const COOKMIN = 1.5;     // prep cooking: 1 sim-second = 1.5 minutes of cooking (unchanged)
+const HANDS = 10;        // hands-on timers: 1 sim-second = 10 real-world seconds
+const DAY_START = 5*60, OPEN = 11*60, LAST = 21*60, CLOSE = 22*60;
+const RENT = 6000, PMIN = 500, PMAX = 2000, MAXJOBS = 6, SEATS = 6;
+const SAVE_KEY = 'ramenya3d-save-v2';
+
+// ================= DATA =================
+const ING = {
+  pork_bones:{n:'Pork bones (genkotsu)',u:'kg',pack:5,p:800},
+  trotters:{n:'Pork trotters (tonsoku)',u:'kg',pack:2,p:900},
+  chicken_carcass:{n:'Chicken carcasses (torigara)',u:'kg',pack:4,p:800},
+  chicken_feet:{n:'Chicken feet (momiji)',u:'kg',pack:1,p:600},
+  chicken_skin:{n:'Chicken skin',u:'kg',pack:1,p:400},
+  pork_belly:{n:'Pork belly (bara)',u:'kg',pack:1,p:1200},
+  chicken_breast:{n:'Chicken breast',u:'kg',pack:1,p:900},
+  ground_pork:{n:'Ground pork',u:'kg',pack:1,p:1300},
+  eggs:{n:'Eggs',u:'eggs',pack:10,p:320},
+  negi:{n:'Negi (long onion)',u:'stalks',pack:5,p:400},
+  onion:{n:'Onions',u:'pcs',pack:3,p:200},
+  garlic:{n:'Garlic',u:'bulbs',pack:5,p:500},
+  ginger:{n:'Ginger',u:'knobs',pack:3,p:250},
+  cabbage:{n:'Cabbage',u:'heads',pack:1,p:220},
+  sprouts:{n:'Bean sprouts',u:'kg',pack:1,p:200},
+  bokchoy:{n:'Bok choy',u:'heads',pack:5,p:350},
+  kombu:{n:'Kombu kelp',u:'g',pack:100,p:900},
+  shiitake:{n:'Dried shiitake',u:'g',pack:100,p:1100},
+  kikurage_dry:{n:'Dried kikurage',u:'g',pack:100,p:800},
+  soy:{n:'Soy sauce',u:'ml',pack:1000,p:450},
+  mirin:{n:'Mirin',u:'ml',pack:1000,p:550},
+  sake:{n:'Cooking sake',u:'ml',pack:900,p:600},
+  sugar:{n:'Sugar',u:'g',pack:1000,p:260},
+  salt:{n:'Sea salt',u:'g',pack:500,p:350},
+  miso:{n:'Miso (white & red)',u:'g',pack:1000,p:900},
+  sesame_paste:{n:'Sesame paste (neri goma)',u:'g',pack:300,p:650},
+  sesame_seeds:{n:'Sesame seeds',u:'g',pack:200,p:300},
+  sesame_oil:{n:'Sesame oil',u:'ml',pack:300,p:480},
+  toban:{n:'Toban djan (chili bean paste)',u:'g',pack:200,p:420},
+  tianmian:{n:'Tianmianjiang (sweet bean paste)',u:'g',pack:200,p:380},
+  chili:{n:'Chili flakes',u:'g',pack:100,p:320},
+  sansho:{n:'Sichuan pepper',u:'g',pack:50,p:400},
+  vinegar:{n:'Rice vinegar',u:'ml',pack:500,p:260},
+  lard:{n:'Lard',u:'g',pack:1000,p:550},
+  oil:{n:'Neutral oil',u:'ml',pack:1000,p:420},
+  corn:{n:'Sweet corn',u:'g',pack:1000,p:450},
+  butter:{n:'Butter',u:'g',pack:200,p:480},
+  menma:{n:'Seasoned menma',u:'portions',pack:30,p:750},
+  nori:{n:'Nori',u:'sheets',pack:50,p:1000},
+  naruto:{n:'Naruto fishcake',u:'slices',pack:40,p:600},
+  beni:{n:'Beni shoga',u:'portions',pack:40,p:350},
+  gyofun:{n:'Gyofun (fish powder)',u:'portions',pack:30,p:600},
+  atsuage:{n:'Atsuage (fried tofu)',u:'pcs',pack:6,p:330},
+  n_wavy:{n:'Thick wavy noodles',u:'portions',pack:10,p:700},
+  n_medium:{n:'Medium straight noodles',u:'portions',pack:10,p:650},
+  n_thin:{n:'Thin straight noodles',u:'portions',pack:10,p:600},
+  n_tsuke:{n:'Extra-thick tsukemen noodles',u:'portions',pack:10,p:900},
+};
+const COMP = {
+  broth_chintan:{n:'Chintan stock (clear chicken & pork)',col:0xc98a3a},
+  broth_tonkotsu:{n:'Tonkotsu broth',col:0xeadfc6},
+  broth_paitan:{n:'Chicken paitan',col:0xf0e2c0},
+  broth_veg:{n:'Kombu-shiitake veg dashi',col:0xa8742e},
+  tare_miso:{n:'Miso tare',col:0x9a5a24},
+  tare_shoyu:{n:'Shoyu tare',col:0x3a1a0a},
+  tare_shio:{n:'Shio tare',col:0xd8d0b0},
+  tare_tantan:{n:'Tantan sesame tare',col:0xb07a40},
+  oil_negi:{n:'Scallion oil (negi abura)',col:0xe0b040},
+  oil_chiyu:{n:'Chicken oil (chiyu)',col:0xf0c860},
+  oil_rayu:{n:'Chili oil (rayu)',col:0xd23a1a},
+  oil_mayu:{n:'Black garlic oil (mayu)',col:0x151010},
+  chashu:{n:'Pork chashu',col:0x8a4a28},
+  ajitama:{n:'Ajitama (marinated egg)',col:0xc08040},
+  chicken_chashu:{n:'Chicken chashu',col:0xe8d8c0},
+  nikumiso:{n:'Spicy pork (niku miso)',col:0x6e3b22},
+  negi_cut:{n:'Sliced negi',col:0x7fbf4a},
+  kikurage:{n:'Sliced kikurage',col:0x221a14},
+  vegmix:{n:'Wok veg (sprouts & cabbage)',col:0xe8e0b0},
+  bokchoy_b:{n:'Blanched bok choy',col:0x4a8f3a},
+};
+const D=(l,dur)=>({t:'do',l,dur}), W=(l,mins)=>({t:'wait',l,mins}), SM=(l,mins,ev,every)=>({t:'simmer',l,mins,ev,every}), T=(l,target,tol)=>({t:'timed',l,target,tol});
+const EVN={skim:'Skim the scum!',water:'Top up water!',stir:'Stir the pot!',turn:'Turn the roll!',temp:'Adjust the heat!'};
+const PREP = [
+  {id:'chintan',out:'broth_chintan',y:14,cat:'Broth',needs:{chicken_carcass:2,pork_bones:1,negi:1,ginger:1,garlic:1},steps:[
+    D('Soak bones in cold water & rinse off blood',3),D('Blanch bones 10 min, dump the water',4),D('Scrub bones clean, wash the pot',3),
+    D('Refill with cold water, heat slowly. Never a rolling boil',3),SM('Gentle simmer, skim scum as it rises',240,'skim',45),
+    D('Add negi, ginger & garlic',2),SM('Simmer 1 more hour',60,'skim',40),D('Strain through a fine sieve',3)]},
+  {id:'tonkotsu',out:'broth_tonkotsu',y:16,cat:'Broth',needs:{pork_bones:3,trotters:2,garlic:1,ginger:1,negi:1},steps:[
+    W('Soak bones in cold water to draw out blood',60),D('Crack femur bones to expose the marrow',3),D('Blanch hard 15 min',4),
+    D('Scrub off dark blood & marrow, clean the pot',4),SM('Rolling boil, keep it roaring and top up water',600,'water',90),
+    D('Add garlic, ginger & negi',2),SM('Final hard boil to emulsify',120,'water',60),D('Strain & press the bones',3)]},
+  {id:'paitan',out:'broth_paitan',y:14,cat:'Broth',needs:{chicken_carcass:2,chicken_feet:1,onion:1,ginger:1},steps:[
+    D('Rinse carcasses, pull out blood & organs',3),D('Blanch 5 min and rinse',3),SM('Hard boil, stir & top up water',240,'water',60),
+    D('Add onion & ginger',2),SM('Boil 1 more hour',60,'water',50),D('Blend bones & liquid to emulsify',4),D('Strain through a sieve',3)]},
+  {id:'vegdashi',out:'broth_veg',y:12,cat:'Broth',needs:{kombu:30,shiitake:30,onion:2,negi:1},steps:[
+    W('Cold-soak kombu & dried shiitake',180),D('Heat slowly, pull kombu out just before the boil',3),
+    D('Char onion & negi in a dry pan',3),SM('Simmer with charred veg, skim',60,'skim',30),D('Strain',2)]},
+  {id:'tmiso',out:'tare_miso',y:20,cat:'Tare',needs:{miso:400,garlic:1,ginger:1,mirin:60,sake:40,sugar:20,sesame_seeds:20},steps:[
+    D('Grate garlic & ginger',3),D('Toast & grind sesame seeds',3),D('Blend white & red miso with mirin, sake & sugar',3),W('Rest so the flavors meld',60)]},
+  {id:'tshoyu',out:'tare_shoyu',y:30,cat:'Tare',needs:{soy:600,mirin:100,sake:100,kombu:10,sugar:10},steps:[
+    W('Steep kombu in the soy sauce',60),D('Boil off the alcohol from mirin & sake',3),
+    T('Heat soy to ~80°C and pull it before it boils',180,25),W('Cool down',30)]},
+  {id:'tshio',out:'tare_shio',y:30,cat:'Tare',needs:{salt:120,kombu:10,sake:100,mirin:50},steps:[
+    W('Cold-steep kombu in water',60),D('Dissolve sea salt in the kombu water',3),D('Add sake & mirin, warm gently',3)]},
+  {id:'ttantan',out:'tare_tantan',y:20,cat:'Tare',needs:{sesame_paste:200,soy:100,vinegar:30,sugar:20,sansho:5,chili:10},steps:[
+    D('Toast & grind Sichuan pepper',3),D('Whisk sesame paste with soy, vinegar & sugar',3),D('Stir in chili',2)]},
+  {id:'onegi',out:'oil_negi',y:30,cat:'Aroma oil',needs:{oil:300,negi:2},steps:[
+    D('Cut negi into chunks',2),T('Fry negi slowly in oil until deep golden',480,40),D('Strain out the negi',2)]},
+  {id:'ochiyu',out:'oil_chiyu',y:25,cat:'Aroma oil',needs:{chicken_skin:0.5,negi:1,ginger:1},steps:[
+    D('Chop chicken skin',2),SM('Render the fat slowly on low heat',60,'stir',25),D('Add negi & ginger, fry until fragrant',2),D('Strain the golden fat',2)]},
+  {id:'orayu',out:'oil_rayu',y:30,cat:'Aroma oil',needs:{oil:300,chili:60,garlic:1,ginger:1,sansho:5},steps:[
+    D('Put chili flakes & Sichuan pepper in a heatproof bowl',2),T('Heat oil with garlic & ginger to ~180°C',240,25),
+    D('Pour the hot oil over the chili',2),W('Steep',60)]},
+  {id:'omayu',out:'oil_mayu',y:30,cat:'Aroma oil',needs:{garlic:2,sesame_oil:150,lard:100},steps:[
+    D('Mince garlic finely',3),T('Cook garlic in lard, stirring, until jet black',720,45),D('Blend with sesame oil',3),D('Strain',2)]},
+  {id:'pchashu',out:'chashu',y:12,cat:'Topping',needs:{pork_belly:1,soy:150,mirin:100,sake:100,sugar:40,negi:1,ginger:1},steps:[
+    D('Roll pork belly tight & tie with butcher twine',4),D('Sear the roll on all sides',4),
+    SM('Braise in soy, mirin, sake & sugar, turning the roll',120,'turn',30),W('Cool in the braising liquid',60),D('Chill, untie & slice',3)]},
+  {id:'pajitama',out:'ajitama',y:10,cat:'Topping',needs:{eggs:10,soy:100,mirin:100,sake:50},steps:[
+    D('Bring eggs to room temp, pierce the base',2),T('Boil for a jammy yolk',390,15),D('Plunge into an ice bath',2),
+    D('Peel carefully',3),W('Marinate in soy-mirin',240)]},
+  {id:'pchicken',out:'chicken_chashu',y:8,cat:'Topping',needs:{chicken_breast:1,salt:15,sugar:10},steps:[
+    W('Dry-brine with salt & sugar',60),D('Roll in film & seal',3),SM('Poach at 63°C, keep the temperature steady',90,'temp',30),
+    D('Ice bath',2),D('Slice thin',2)]},
+  {id:'pnikumiso',out:'nikumiso',y:12,cat:'Topping',needs:{ground_pork:0.5,tianmian:50,toban:20,soy:20,sake:20,garlic:1},steps:[
+    D('Mince garlic',2),D('Stir-fry pork until crisp & dry',4),D('Add tianmianjiang, toban djan, soy & sake; reduce',3)]},
+  {id:'pnegi',out:'negi_cut',y:30,cat:'Topping',needs:{negi:2},steps:[D('Slice negi thinly',3),D('Rinse in cold water to tame the bite, drain',2)]},
+  {id:'pkikurage',out:'kikurage',y:20,cat:'Topping',needs:{kikurage_dry:30},steps:[W('Rehydrate in water',60),D('Trim & slice thin',3)]},
+  {id:'pvegmix',out:'vegmix',y:10,cat:'Topping',needs:{sprouts:1,cabbage:0.5},steps:[D('Wash bean sprouts, pick off the roots',3),D('Cut cabbage into bite-size pieces',2)]},
+  {id:'pbokchoy',out:'bokchoy_b',y:10,cat:'Topping',needs:{bokchoy:5,salt:10},steps:[D('Halve & wash bok choy',2),D('Blanch 30 sec in salted water',2),D('Shock in ice water, drain',2)]},
+];
+const PREPM=Object.fromEntries(PREP.map(p=>[p.id,p])), PREP_OUT=Object.fromEntries(PREP.map(p=>[p.out,p]));
+const TOP = {
+  chashu:{n:'Chashu',c:'chashu'},ajitama:{n:'Ajitama',c:'ajitama'},chicken_chashu:{n:'Chicken chashu',c:'chicken_chashu'},
+  nikumiso:{n:'Niku miso',c:'nikumiso'},negi:{n:'Negi',c:'negi_cut'},kikurage:{n:'Kikurage',c:'kikurage'},bokchoy:{n:'Bok choy',c:'bokchoy_b'},
+  menma:{n:'Menma',i:'menma',a:1},nori:{n:'Nori',i:'nori',a:1},naruto:{n:'Naruto',i:'naruto',a:2},corn:{n:'Corn',i:'corn',a:40},
+  butter:{n:'Butter',i:'butter',a:10},beni:{n:'Beni shoga',i:'beni',a:1},sesame:{n:'Sesame',i:'sesame_seeds',a:5},
+  gyofun:{n:'Gyofun',i:'gyofun',a:1},tofu:{n:'Atsuage tofu',i:'atsuage',a:1},
+};
+const NOODLE={n_wavy:{n:'Thick wavy',t:150},n_medium:{n:'Medium straight',t:100},n_thin:{n:'Thin straight',t:55},n_tsuke:{n:'Extra-thick',t:360}};
+const WOK={
+  wok_miso:{n:'Sapporo miso (wok)',c:{broth_chintan:1,tare_miso:1,vegmix:1},i:{lard:20},col:0xc07a35},
+  wok_spicy:{n:'Spicy miso (wok)',c:{broth_chintan:1,tare_miso:1,vegmix:1},i:{lard:20,toban:10},col:0xc0482a},
+};
+const RECIPES=[
+  {id:'miso',n:'Sapporo Miso Ramen',jp:'味噌',ref:950,unlock:0,pop:1.0,wok:'wok_miso',noodle:'n_wavy',fold:true,toppings:['chashu','corn','butter','menma','negi'],
+   d:'Sapporo style. Bean sprouts and cabbage are stir-fried in lard in a very hot wok, then deglazed with stock and miso tare. Topped with corn and a pat of butter.'},
+  {id:'shoyu',n:'Tokyo Shoyu Ramen',jp:'醤油',ref:850,unlock:6000,pop:1.1,tare:'tare_shoyu',oil:'oil_chiyu',broth:'broth_chintan',noodle:'n_medium',fold:true,toppings:['chashu','menma','nori','naruto','negi'],
+   d:'The classic Tokyo bowl: clear chintan stock seasoned with soy tare and a slick of chicken fat.'},
+  {id:'shio',n:'Shio Ramen',jp:'塩',ref:900,unlock:9000,pop:0.8,tare:'tare_shio',oil:'oil_negi',broth:'broth_chintan',noodle:'n_medium',fold:true,toppings:['chicken_chashu','ajitama','menma','negi'],
+   d:'Salt tare lets the clean stock shine. Scallion oil gives it aroma.'},
+  {id:'spicymiso',n:'Spicy Miso Ramen',jp:'辛味噌',ref:1000,unlock:12000,pop:0.9,oil:'oil_rayu',wok:'wok_spicy',noodle:'n_wavy',fold:true,toppings:['chashu','ajitama','negi','sesame'],
+   d:'Chili oil goes in the bowl first. Then a wok-fried miso soup with toban djan.'},
+  {id:'tonkotsu',n:'Hakata Tonkotsu Ramen',jp:'博多豚骨',ref:900,unlock:16000,pop:1.2,tare:'tare_shio',broth:'broth_tonkotsu',noodle:'n_thin',fold:true,toppings:['chashu','kikurage','negi','beni','sesame'],
+   d:'Milky pork-bone broth boiled hard for 12 hours, with thin firm noodles. No aroma oil: the fat is already in the soup.'},
+  {id:'vegan',n:'Vegan Shoyu Ramen',jp:'ベジ醤油',ref:1100,unlock:20000,pop:0.5,tare:'tare_shoyu',oil:'oil_negi',broth:'broth_veg',noodle:'n_medium',fold:true,toppings:['tofu','bokchoy','menma','corn','negi'],
+   d:'Kombu & shiitake dashi with charred vegetables. Plant-based all the way.'},
+  {id:'tantan',n:'Tantanmen',jp:'担々麺',ref:1050,unlock:25000,pop:0.8,tare:'tare_tantan',oil:'oil_rayu',broth:'broth_chintan',noodle:'n_medium',fold:true,toppings:['nikumiso','bokchoy','negi'],
+   d:'Japanese take on dan dan noodles: sesame-chili tare, rayu, and crispy spiced pork.'},
+  {id:'paitan',n:'Chicken Paitan Ramen',jp:'鶏白湯',ref:1100,unlock:30000,pop:0.9,tare:'tare_shio',oil:'oil_chiyu',broth:'broth_paitan',noodle:'n_medium',fold:true,toppings:['chicken_chashu','ajitama','negi','nori'],
+   d:'Creamy chicken broth, made by boiling and blending chicken bones into an emulsion.'},
+  {id:'tsukemen',n:'Tsukemen (Dipping Ramen)',jp:'つけ麺',ref:1100,unlock:36000,pop:0.9,tare:'tare_shoyu',broth:'broth_tonkotsu',noodle:'n_tsuke',rinse:true,fold:false,toppings:['gyofun','chashu','ajitama','menma','nori'],
+   d:'Extra-thick noodles boiled long, then rinsed in ice water and served on the side, with a thick dipping soup.'},
+  {id:'kuro',n:'Kumamoto Black Garlic Tonkotsu',jp:'熊本黒マー油',ref:1150,unlock:45000,pop:0.8,tare:'tare_shoyu',oil:'oil_mayu',broth:'broth_tonkotsu',noodle:'n_thin',fold:true,toppings:['chashu','kikurage','ajitama','negi'],
+   d:'Tonkotsu with mayu, an oil made by burning garlic jet black.'},
+];
+const RM=Object.fromEntries(RECIPES.map(r=>[r.id,r]));
+
+// ================= HELPERS =================
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmtY=n=>(n<0?'-¥':'¥')+Math.abs(Math.round(n)).toLocaleString('en-US');
+const fmtClock=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0')};
+const fmtRW=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const fmtHM=m=>{m=Math.max(0,Math.round(m));return (m>=60?Math.floor(m/60)+'h ':'')+(m%60)+'m'};
+const fmtQ=(v,u)=>(Number.isInteger(v)?v:v.toFixed(1))+' '+u;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const ncdf=x=>{const t=1/(1+0.2316419*Math.abs(x)),d=0.3989423*Math.exp(-x*x/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p};
+function toast(msg,ms=3500){const lt=$('toasts').lastChild;if(lt&&lt.innerHTML===msg)return;const t=document.createElement('div');t.className='toast';t.innerHTML=msg;$('toasts').appendChild(t);setTimeout(()=>t.remove(),ms);while($('toasts').children.length>(document.body.classList.contains('m')?2:5))$('toasts').firstChild.remove()}
+
+// ================= STATE =================
+let S, R;
+function newState(){
+  const inv={};for(const k in ING)inv[k]=0;
+  Object.assign(inv,{pork_bones:5,chicken_carcass:8,chicken_skin:1,pork_belly:3,eggs:10,negi:10,onion:3,garlic:5,ginger:6,cabbage:2,sprouts:3,
+    kombu:100,soy:1000,mirin:1000,sake:900,sugar:1000,salt:500,miso:1000,sesame_seeds:200,lard:1000,oil:1000,corn:1000,butter:400,menma:30,nori:50,n_wavy:40});
+  const comp={};for(const k in COMP)comp[k]={q:0,ql:1};
+  Object.assign(comp,{broth_chintan:{q:14,ql:1},tare_miso:{q:20,ql:1},vegmix:{q:10,ql:1},chashu:{q:12,ql:1},negi_cut:{q:30,ql:1}});
+  return {day:1,clock:DAY_START,money:30000,rep:2.5,inv,comp,unlocked:['miso'],prices:{miso:950},soldOut:{},deliveries:{},jobs:[],jobId:1,
+    stats:newStats(),hints:true,totalServed:0,best:0,openNow:false};
+}
+function newStats(){return {visitors:0,sold:0,refused:0,full:0,soldout:0,walkouts:0,served:0,qsum:0,revenue:0,spent:0,refunds:0}}
+function newRuntime(){return {customers:[],seats:Array(SEATS).fill(null),queue:[],mats:[null,null,null],held:null,lastBowl:null,lookBowl:null,
+  baskets:[0,1,2,3].map(()=>({st:'empty'})),wok:newWok(),modal:null,ended:false,speed:1,paused:true,started:false,focus:-1,mpanel:null,prefSlot:null,noLock:(typeof R!=='undefined'&&R)?R.noLock:false}}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{const s=localStorage.getItem(SAVE_KEY)||localStorage.getItem('ramenya3d-save-v1');return s?JSON.parse(s):null}catch(e){return null}}
+
+// ---- stock helpers
+const cq=id=>S.comp[id]?.q||0;
+function takeComp(id,n=1){const c=S.comp[id];if(!c||c.q<n)return null;c.q-=n;return c.ql}
+function addComp(id,n,ql){const c=S.comp[id];const tot=c.q+n;c.ql=tot>0?(c.ql*c.q+ql*n)/tot:ql;c.q=tot}
+function hasIng(needs,mult=1){for(const k in needs)if((S.inv[k]||0)<needs[k]*mult-1e-9)return false;return true}
+function takeIng(needs){for(const k in needs)S.inv[k]=Math.round((S.inv[k]-needs[k])*1000)/1000}
+const unitCost=k=>ING[k].p/ING[k].pack;
+function compCost(id){const p=PREP_OUT[id];if(!p)return 0;let c=0;for(const k in p.needs)c+=p.needs[k]*unitCost(k);return c/p.y}
+function recipeCost(r){let c=unitCost(r.noodle);
+  if(r.wok){const w=WOK[r.wok];for(const k in w.c)c+=compCost(k)*w.c[k];for(const k in w.i)c+=unitCost(k)*w.i[k]}
+  else{c+=compCost(r.tare)+compCost(r.broth)}
+  if(r.oil)c+=compCost(r.oil);
+  for(const t of r.toppings){const d=TOP[t];c+=d.c?compCost(d.c):unitCost(d.i)*d.a}
+  return c}
+const unlockedR=()=>S.unlocked.map(id=>RM[id]);
+function neededComps(){const s=new Set();for(const r of unlockedR()){if(r.wok)Object.keys(WOK[r.wok].c).forEach(k=>s.add(k));else{s.add(r.tare);s.add(r.broth)}if(r.oil)s.add(r.oil);r.toppings.forEach(t=>TOP[t].c&&s.add(TOP[t].c))}return s}
+function neededIngs(){const s=new Set();const nc=neededComps();for(const c of nc){const p=PREP_OUT[c];if(p)Object.keys(p.needs).forEach(k=>s.add(k))}
+  for(const r of unlockedR()){s.add(r.noodle);r.toppings.forEach(t=>TOP[t].i&&s.add(TOP[t].i));if(r.wok)Object.keys(WOK[r.wok].i).forEach(k=>s.add(k))}return s}
+function reserved(){const res={};let soup=0,nood=0;
+  for(const b of [...R.mats,R.held&&R.held.k==='bowl'?R.held.b:null])if(b){if(b.broth||b.wok)soup++;if(b.noodle)nood++}
+  nood+=R.baskets.filter(b=>b.st!=='empty').length+(R.held&&R.held.k==='cooked'?1:0);if(R.held&&R.held.k==='wok')soup++;
+  for(const c of R.customers){if(!c.ticket||c.served||c.st==='leaving')continue;const r=RM[c.ticket.rid];const ks=r.wok?['broth_chintan','tare_miso','vegmix']:[r.broth,r.tare];
+    for(const k of ks)res[k]=(res[k]||0)+1;res[r.noodle]=(res[r.noodle]||0)+1}
+  for(const k in res)res[k]=Math.max(0,res[k]-(k.startsWith('n_')?nood:soup));return res}
+const isOpen=()=>S.clock>=OPEN||S.openNow;
+function soldOutReason(id){const r=RM[id];if(S.soldOut[id])return 'marked sold out';const res=reserved();
+  const ok=(k,have)=>have-(res[k]||0)>=1;
+  if(!ok(r.noodle,S.inv[r.noodle]))return 'no noodles';
+  if(r.wok){if(!ok('broth_chintan',cq('broth_chintan')))return 'no stock';if(!ok('tare_miso',cq('tare_miso')))return 'no tare';if(!ok('vegmix',cq('vegmix')))return 'no wok veg'}
+  else{if(!ok(r.broth,cq(r.broth)))return 'no soup';if(!ok(r.tare,cq(r.tare)))return 'no tare'}
+  return null}
+const wtpCenter=()=>1.12+0.06*(S.rep-2.5);
+const buyChance=(id,price)=>ncdf(Math.log(RM[id].ref*wtpCenter()/price)/0.15);
+
+
+function newWok(){return {lard:false,veg:false,broth:null,tare:null,toban:false,fry:0,sim:0,err:0,qs:[]}}
+// ================= THREE.JS SCENE =================
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x120c09);scene.fog=new THREE.Fog(0x120c09,18,40);
+const camera=new THREE.PerspectiveCamera(70,1,0.03,100);camera.rotation.order='YXZ';scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xffe7c8,0x2a1a10,0.75));
+const sun=new THREE.DirectionalLight(0xffe2b8,1.3);sun.position.set(3,9,-5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:30});scene.add(sun);
+const M=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.75,...o});
+const steel=M(0xb9bec4,{metalness:.7,roughness:.35}), darkSteel=M(0x5a5f66,{metalness:.7,roughness:.4});
+function mesh(geo,mat,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function box(w,h,d,mat,x,y,z,parent){return mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,parent)}
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
+const clickables=[];const interRoots=[];
+function inter(o,it){o.userData.it=it;interRoots.push(o);return o}
+const RH=5.4,RZ0=-7.95,RZ1=4.7,RCZ=(RZ0+RZ1)/2,RL=RZ1-RZ0;
+// floor
+const floorTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#3b2c22';g.fillRect(0,0,w,h);for(let i=0;i<4;i++)for(let j=0;j<4;j++){g.fillStyle=(i+j)%2?'#45342a':'#33261d';g.fillRect(i*64+2,j*64+2,60,60)}});
+floorTex.wrapS=floorTex.wrapT=THREE.RepeatWrapping;floorTex.repeat.set(7,6.4);
+const floor=mesh(new THREE.PlaneGeometry(14.2,RL),M(0xffffff,{map:floorTex}),0,0,RCZ);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+// walls
+const wood=M(0x6a4630),woodDark=M(0x3f2a1d),plaster=M(0xd9c7a8);
+box(14.2,RH,0.15,plaster,0,RH/2,4.7);box(14.2,0.9,0.16,woodDark,0,0.45,4.68);
+box(0.15,RH,RL,plaster,-7.05,RH/2,RCZ);box(0.15,0.9,RL,woodDark,-7.0,0.45,RCZ);
+box(0.15,RH,2.5-RZ0,plaster,7.05,RH/2,(2.5+RZ0)/2);box(0.15,0.9,2.5-RZ0,woodDark,7.0,0.45,(2.5+RZ0)/2);
+box(0.15,RH,0.8,plaster,7.05,RH/2,4.3);box(0.15,RH-2.5,1.4,plaster,7.05,2.5+(RH-2.5)/2,3.2);
+box(0.12,0.1,1.6,woodDark,7.0,2.5,3.2);
+// street outside the door (colour follows the time of day)
+const street=mesh(new THREE.PlaneGeometry(4,3.2),new THREE.MeshBasicMaterial(),7.6,1.6,3.2);street.rotation.y=-Math.PI/2;street.castShadow=false;
+// kitchen back wall: white tiles
+const tileTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#b9b3a8';g.fillRect(0,0,w,h);g.fillStyle='#ece8e0';for(let y=0;y<8;y++)for(let x=-1;x<5;x++)g.fillRect(x*64+(y%2)*32+2,y*32+2,60,28)});
+tileTex.wrapS=tileTex.wrapT=THREE.RepeatWrapping;tileTex.repeat.set(7,2.7);
+box(14.2,RH,0.15,M(0xffffff,{map:tileTex,roughness:.35}),0,RH/2,RZ0);
+// ceiling with beams
+{const c=mesh(new THREE.PlaneGeometry(14.2,RL),M(0x2a1d15),0,RH,RCZ);c.rotation.x=Math.PI/2;c.castShadow=false;
+ for(let z=RZ0+1;z<RZ1;z+=2.2)box(14.2,0.22,0.2,woodDark,0,RH-0.11,z);
+ for(const x of [-3.5,3.5])box(0.2,0.25,RL,woodDark,x,RH-0.13,RCZ)}
+// back kitchen: steel shelving, sink, rice cooker, staff door, exhaust fan, prep table with pots
+{const rack=(x)=>{for(const y of [0.1,0.8,1.5,2.2])box(2.2,0.04,0.5,steel,x,y,RZ0+0.35);for(const dx of [-1.08,1.08])box(0.04,2.3,0.04,steel,x+dx,1.15,RZ0+0.35);
+  for(const y of [0.12,0.82,1.52])for(let i=0;i<4;i++){const k=Math.random();box(0.38,0.26+k*0.2,0.36,M([0xc8a878,0xe4e0d8,0x8a5a3a,0x5a7a9a][(i+Math.round(y*3))%4]),x-0.8+i*0.53,y+0.15+k*0.1,RZ0+0.35)}};
+ rack(-5.2);rack(-2.6);
+ box(1.6,0.9,0.7,steel,1.4,0.45,RZ0+0.45);box(1.1,0.05,0.45,M(0x8a9096,{metalness:.8,roughness:.2}),1.4,0.92,RZ0+0.45);
+ mesh(new THREE.CylinderGeometry(0.02,0.02,0.4,8),steel,1.4,1.12,RZ0+0.2);
+ box(1.2,0.9,0.7,steel,3.0,0.45,RZ0+0.45);mesh(new THREE.CylinderGeometry(0.28,0.3,0.42,20),M(0xf2f0ea),3.0,1.11,RZ0+0.45);
+ box(1.1,2.2,0.06,M(0x6a4630),5.4,1.1,RZ0+0.09);box(0.05,0.2,0.05,steel,5.0,1.1,RZ0+0.15);
+ const fan=mesh(new THREE.CylinderGeometry(0.4,0.4,0.05,24),darkSteel,-0.3,3.3,RZ0+0.1);fan.rotation.x=Math.PI/2;
+ const pt=canvasTex(256,360,(g,w,h)=>{g.fillStyle='#f4ead6';g.fillRect(0,0,w,h);g.fillStyle='#b8281c';g.font='900 64px "Zen Kaku Gothic New",serif';g.textAlign='center';g.fillText('手洗い',w/2,110);g.fillStyle='#333';g.font='700 30px sans-serif';g.fillText('Wash hands',w/2,170);g.fillText('Taste the soup',w/2,230);g.fillText('Fold the noodles',w/2,280)});
+ mesh(new THREE.PlaneGeometry(0.6,0.84),new THREE.MeshStandardMaterial({map:pt}),1.4,1.9,RZ0+0.09);
+ box(2.4,0.06,0.9,steel,-0.6,0.9,-4.6);for(const dx of [-1.1,1.1])for(const dz of [-0.38,0.38])box(0.05,0.88,0.05,steel,-0.6+dx,0.44,-4.6+dz);
+ box(2.3,0.03,0.8,steel,-0.6,0.25,-4.6);
+ for(let i=0;i<3;i++)mesh(new THREE.CylinderGeometry(0.22,0.2,0.35,18),M(0xc8ccd0,{metalness:.8,roughness:.3}),-1.4+i*0.75,0.43,-4.6);
+ const bl=new THREE.PointLight(0xfff0d8,5,9,1.6);bl.position.set(0,3.6,-5.2);scene.add(bl);
+ for(const x of [-3,0,3])box(1.2,0.04,0.25,M(0xffffff,{emissive:0xfff4e0,emissiveIntensity:1}),x,RH-0.24,-4.6)}
+// window
+const winMat=new THREE.MeshBasicMaterial({color:0x8fb8e0});street.material=winMat;const win=box(2.6,1.2,0.04,winMat,-3.2,1.95,4.6);
+box(2.8,0.08,0.1,woodDark,-3.2,2.58,4.58);box(2.8,0.08,0.1,woodDark,-3.2,1.33,4.58);box(0.06,1.2,0.1,woodDark,-3.2,1.95,4.58);
+// menu board
+let menuTex;const menuBoard=box(3.2,1.3,0.06,M(0xffffff),1.6,2.2,4.6);menuBoard.userData.click='menu';clickables.push(menuBoard);
+function drawMenuBoard(){menuTex=canvasTex(1024,416,(g,w,h)=>{g.fillStyle='#24160e';g.fillRect(0,0,w,h);g.strokeStyle='#c8a060';g.lineWidth=8;g.strokeRect(8,8,w-16,h-16);
+  g.fillStyle='#f0b43c';g.font='900 48px "Zen Kaku Gothic New",sans-serif';g.textAlign='center';g.fillText('お品書き  MENU',w/2,66);
+  g.font='700 30px "Zen Kaku Gothic New",sans-serif';g.textAlign='left';
+  RECIPES.forEach((r,i)=>{const col=i<5?0:1,row=i%5;const x=40+col*490,y=118+row*58;const un=S&&S.unlocked.includes(r.id);
+    g.fillStyle=un?'#f6ecdf':'#6a5545';g.fillText(r.jp,x,y);g.font='500 22px sans-serif';g.fillText(un?r.n.replace(' Ramen',''):'(locked)',x+120,y);
+    g.font='700 30px "Zen Kaku Gothic New",sans-serif';g.textAlign='right';g.fillStyle=un?(soldOutReason&&S&&soldOutReason(r.id)?'#e05a40':'#f0b43c'):'#6a5545';
+    g.fillText(un?(S&&soldOutReason(r.id)?'売切':'¥'+S.prices[r.id]):'—',x+455,y);g.textAlign='left'})});
+  menuBoard.material.map=menuTex;menuBoard.material.needsUpdate=true}
+// shelf with bottles
+box(2.4,0.06,0.3,wood,-5.6,1.6,4.5);box(2.4,0.06,0.3,wood,-5.6,2.2,4.5);
+for(let i=0;i<7;i++){mesh(new THREE.CylinderGeometry(0.06,0.06,0.32,10),M([0x2a6040,0x6a2010,0xd8d0b8,0x40301a][i%4]),-6.5+i*0.3,1.79,4.5);
+  mesh(new THREE.CylinderGeometry(0.07,0.07,0.3,10),M([0xc89050,0x8a3020,0x406080][i%3]),-6.5+i*0.3,2.38,4.5)}
+// counters
+const counterTop=M(0xc89a64,{roughness:.6});
+box(9.8,1.05,0.62,woodDark,0,0.525,0.62);box(10,0.06,0.72,counterTop,0,1.08,0.62);
+box(9.8,0.9,0.66,darkSteel,0,0.45,-0.03);box(9.8,0.04,0.68,steel,0,0.92,-0.03);
+box(9.8,0.88,0.72,darkSteel,0,0.44,-1.75);box(9.8,0.04,0.74,steel,0,0.9,-1.75);
+// stools
+const SEATX=[...Array(SEATS)].map((_,i)=>3.75-i*1.5);
+for(const x of SEATX){mesh(new THREE.CylinderGeometry(0.21,0.21,0.07,20),M(0xa8281c),x,0.66,1.55);mesh(new THREE.CylinderGeometry(0.04,0.06,0.64,8),darkSteel,x,0.32,1.55);
+  mesh(new THREE.CylinderGeometry(0.2,0.22,0.03,16),darkSteel,x,0.015,1.55)}
+// lanterns
+for(const x of [-3.2,0,3.2]){const l=mesh(new THREE.SphereGeometry(0.22,16,12),M(0xd4301e,{emissive:0x8a1808,emissiveIntensity:.8}),x,2.65,1.4);l.scale.y=1.3;
+  box(0.18,0.05,0.18,M(0x111111),x,2.95,1.4);mesh(new THREE.CylinderGeometry(0.008,0.008,RH-2.97,4),M(0x111111),x,(RH+2.97)/2,1.4);box(0.18,0.05,0.18,M(0x111111),x,2.36,1.4);
+  const pl=new THREE.PointLight(0xffb070,6,7,1.6);pl.position.set(x,2.4,1.2);scene.add(pl)}
+const kl=new THREE.PointLight(0xfff0d8,8,8,1.5);kl.position.set(0,2.8,-1.0);scene.add(kl);
+for(const x of [-2.4,0.6,3.4]){mesh(new THREE.CylinderGeometry(0.006,0.006,RH-3.1,4),M(0x111111),x,(RH+3.1)/2,-1.0);mesh(new THREE.ConeGeometry(0.28,0.22,20,1,true),M(0x2a2a2a,{side:THREE.DoubleSide}),x,3.0,-1.0);mesh(new THREE.SphereGeometry(0.07,10,8),new THREE.MeshBasicMaterial({color:0xfff2d0}),x,2.92,-1.0)}
+// noren
+const norenTex=canvasTex(512,300,(g,w,h)=>{g.fillStyle='#1d2c52';g.fillRect(0,0,w,h);g.fillStyle='#f6ecdf';g.font='900 120px "Zen Kaku Gothic New",serif';g.textAlign='center';g.fillText('ら',90,200);g.fillText('ー',256,200);g.fillText('めん',422-10,200)});
+for(let i=0;i<3;i++){const tex=norenTex.clone();tex.needsUpdate=true;tex.repeat.set(1/3,1);tex.offset.set(i/3,0);
+  const n=mesh(new THREE.PlaneGeometry(0.44,0.8),new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide}),7.0,2.1,2.75+i*0.46);n.rotation.y=-Math.PI/2;n.rotation.z=(i-1)*0.02}
+// ticket machine
+const tm=new THREE.Group();tm.position.set(6.0,0,4.3);scene.add(tm);
+const tmBody=box(0.85,1.75,0.5,M(0xe8e0d0),0,0.875,0,tm);tmBody.userData.click='menu';clickables.push(tmBody);
+box(0.75,0.3,0.02,M(0x203040,{emissive:0x102030}),0,1.5,-0.26,tm);
+const tmBtns=RECIPES.map((r,i)=>box(0.3,0.08,0.03,M(0x444444,{emissive:0x000000}),-0.17+(i%2)*0.34,1.25-Math.floor(i/2)*0.12,-0.26,tm));
+box(0.3,0.06,0.03,M(0x222222),0,0.55,-0.26,tm);
+// toppings geometry factory
+function grp(){return new THREE.Group()}
+function makeTop(id){const g=grp();const R1=(a,b)=>a+Math.random()*(b-a);
+  switch(id){
+  case 'chashu':for(let i=0;i<2;i++){const s=grp();mesh(new THREE.CylinderGeometry(0.045,0.045,0.012,20),M(0xc28a62),0,0,0,s);mesh(new THREE.TorusGeometry(0.045,0.006,6,20),M(0x5e3018),0,0.0,0,s).rotation.x=Math.PI/2;s.position.set(i*0.03,i*0.008,i*0.02);s.rotation.z=0.25;g.add(s)}break;
+  case 'chicken_chashu':for(let i=0;i<2;i++){const s=mesh(new THREE.CylinderGeometry(0.04,0.04,0.01,18),M(0xeadbc8),i*0.03,i*0.008,i*0.02,g);s.rotation.z=0.2}break;
+  case 'ajitama':for(let i=0;i<2;i++){const h=grp();const w=mesh(new THREE.SphereGeometry(0.03,16,8,0,Math.PI*2,0,Math.PI/2),M(0xc89050),0,0,0,h);w.rotation.x=Math.PI;w.scale.z=1.3;
+    const c=mesh(new THREE.CircleGeometry(0.029,16),M(0xf6f0e4),0,0.001,0,h);c.rotation.x=-Math.PI/2;c.scale.y=1.3;const y=mesh(new THREE.CircleGeometry(0.017,16),M(0xf09a20,{roughness:.2}),0,0.003,0,h);y.rotation.x=-Math.PI/2;h.position.x=i*0.065-0.03;g.add(h)}break;
+  case 'nikumiso':{const s=mesh(new THREE.SphereGeometry(0.045,12,8),M(0x6e3b22,{roughness:1}),0,0,0,g);s.scale.y=0.35;break}
+  case 'negi':for(let i=0;i<12;i++){const s=mesh(new THREE.CylinderGeometry(0.007,0.007,0.004,8),M(i%3?0x6fb040:0xdfe8b0),R1(-.035,.035),0.004,R1(-.035,.035),g)}break;
+  case 'kikurage':for(let i=0;i<6;i++){const s=box(0.035,0.004,0.01,M(0x1a1410,{roughness:.3}),R1(-.03,.03),0.004,R1(-.03,.03),g);s.rotation.y=R1(0,3)}break;
+  case 'bokchoy':{const s=mesh(new THREE.SphereGeometry(0.045,12,8),M(0x3f8a32),0,0,0,g);s.scale.set(1,0.25,0.55);box(0.05,0.012,0.02,M(0xd8e8b0),0.03,0.005,0,g);break}
+  case 'menma':for(let i=0;i<5;i++){const s=box(0.04,0.008,0.008,M(0xb08a4a),R1(-.01,.01),0.004+i*0.002,i*0.011-0.022,g);s.rotation.y=R1(-.3,.3)}break;
+  case 'nori':{const s=box(0.08,0.1,0.003,M(0x16241a,{roughness:.9}),0,0.03,0,g);s.rotation.x=-0.35;break}
+  case 'naruto':{mesh(new THREE.CylinderGeometry(0.026,0.026,0.006,20),M(0xf6f2ec),0,0,0,g);const t=mesh(new THREE.TorusGeometry(0.013,0.0035,6,20),M(0xe05a8a),0,0.004,0,g);t.rotation.x=Math.PI/2;break}
+  case 'corn':for(let i=0;i<14;i++)mesh(new THREE.SphereGeometry(0.008,6,5),M(0xf3c63a),R1(-.025,.025),R1(0,.012),R1(-.025,.025),g);break;
+  case 'butter':box(0.032,0.028,0.032,M(0xf6e3a0,{roughness:.4}),0,0.01,0,g);break;
+  case 'beni':for(let i=0;i<7;i++)box(0.012,0.006,0.012,M(0xd2343e),R1(-.015,.015),R1(0,.008),R1(-.015,.015),g);break;
+  case 'sesame':for(let i=0;i<16;i++)mesh(new THREE.SphereGeometry(0.003,4,3),M(0xf0e2c0),R1(-.05,.05),0.002,R1(-.05,.05),g);break;
+  case 'gyofun':{const c=mesh(new THREE.ConeGeometry(0.03,0.02,14),M(0x9c7a4c,{roughness:1}),0,0.008,0,g);break}
+  case 'tofu':for(let i=0;i<2;i++)box(0.035,0.025,0.035,M(0xd9a75a),i*0.04-0.02,0.008,0,g);break;
+  }
+  return g}
+// ================= KITCHEN STATIONS =================
+function rr(g,x,y,w,h,r){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)}
+function makeLabel(x,y,z,scale=0.42){const c=document.createElement('canvas');c.width=320;c.height=96;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));s.scale.set(scale,scale*0.3,1);s.position.set(x,y,z);s.userData={c,t,key:''};scene.add(s);return s}
+function setLabel(s,l1,l2='',col='#f6ecdf'){const key=l1+'|'+l2+'|'+col;if(s.userData.key===key)return;s.userData.key=key;const {c,t}=s.userData,g=c.getContext('2d');g.clearRect(0,0,320,96);
+  g.fillStyle='rgba(18,11,7,.82)';rr(g,4,4,312,88,18);g.fill();g.strokeStyle=col;g.lineWidth=3;rr(g,4,4,312,88,18);g.stroke();g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle=col;g.font='700 '+(l2?30:34)+'px "Zen Kaku Gothic New",sans-serif';g.fillText(l1,160,l2?32:48,296);
+  if(l2){g.fillStyle='#d8c8b4';g.font='500 25px "Zen Kaku Gothic New",sans-serif';g.fillText(l2,160,69,296)}t.needsUpdate=true}
+const BY=0.92,BZ=-1.75;
+// --- prep slots: 4 stock pots on the stove + 2 spots on the back prep table
+const SLOTNAME=['Pot 1','Pot 2','Pot 3','Pot 4','Prep table A','Prep table B'];
+const slots=[];
+[-4.4,-3.6,-2.8,-2.0].forEach((x,i)=>{mesh(new THREE.TorusGeometry(0.26,0.025,8,24),M(0x222222),x,BY+0.01,BZ).rotation.x=Math.PI/2;
+  const g=new THREE.Group();g.position.set(x,BY+0.01,BZ);scene.add(g);inter(g,{t:'slot',i});
+  mesh(new THREE.CylinderGeometry(0.33,0.31,0.62,28,1,true),M(0xc8ccd0,{metalness:.8,roughness:.3,side:THREE.DoubleSide}),0,0.31,0,g);
+  mesh(new THREE.CircleGeometry(0.31,28),steel,0,0.01,0,g).rotation.x=-Math.PI/2;
+  mesh(new THREE.TorusGeometry(0.33,0.015,6,28),steel,0,0.62,0,g).rotation.x=Math.PI/2;
+  const liq=mesh(new THREE.CircleGeometry(0.315,28),M(0xc98a3a,{roughness:.2}),0,0.52,0,g);liq.rotation.x=-Math.PI/2;liq.visible=false;
+  slots.push({g,liq,label:makeLabel(x,BY+0.98,BZ+0.12,0.5),pos:[x,BY+0.55,BZ]})});
+[-1.3,0.1].forEach((x,i)=>{const g=new THREE.Group();g.position.set(x,0.93,-4.6);scene.add(g);inter(g,{t:'slot',i:4+i});
+  box(0.62,0.03,0.44,M(0xe0c8a0),0,0.015,0,g);const liq=box(0.42,0.07,0.28,M(0xffffff),0,0.06,0,g);liq.visible=false;
+  slots.push({g,liq,label:makeLabel(x,1.45,-4.6,0.5),pos:[x,1.0,-4.6]})});
+// --- soup wells (bain-marie): ready broth for service
+const BROTHS=['broth_chintan','broth_tonkotsu','broth_paitan','broth_veg'];
+box(0.95,0.2,0.66,steel,-1.15,BY+0.1,BZ);
+const wells=BROTHS.map((k,i)=>{const x=-1.37+(i%2)*0.44,row=Math.floor(i/2),z=BZ+0.15-row*0.3;const g=new THREE.Group();g.position.set(x,BY+0.2,z);scene.add(g);inter(g,{t:'well',k});
+  mesh(new THREE.TorusGeometry(0.15,0.012,6,24),steel,0,0.005,0,g).rotation.x=Math.PI/2;
+  const liq=mesh(new THREE.CircleGeometry(0.145,24),M(COMP[k].col,{roughness:.15}),0,0.004,0,g);liq.rotation.x=-Math.PI/2;
+  const lad=mesh(new THREE.CylinderGeometry(0.007,0.007,0.36,6),steel,0.07,0.14,0,g);lad.rotation.z=-0.5;
+  return {k,g,liq,label:makeLabel(x,BY+0.5+row*0.13,z,0.36)}});
+// --- noodle boiler (tebo) with 4 baskets
+const teboX=0.35;const boil=new THREE.Group();boil.position.set(teboX,BY,BZ);scene.add(boil);
+inter(box(1.8,0.26,0.62,steel,0,0.13,0,boil),{t:'tebo'});
+const water=mesh(new THREE.PlaneGeometry(1.7,0.52),M(0x9fc4d8,{roughness:.1,metalness:.1,transparent:true,opacity:.85}),0,0.255,0,boil);water.rotation.x=-Math.PI/2;
+const BX=[-0.6,-0.2,0.2,0.6];
+const baskets3=BX.map((x,i)=>{const g=new THREE.Group();g.position.set(x,0.2,0);boil.add(g);inter(g,{t:'basket',i});
+  mesh(new THREE.CylinderGeometry(0.13,0.1,0.24,14,1,true),new THREE.MeshStandardMaterial({color:0xdddddd,wireframe:true,metalness:.6}),0,0,0,g);
+  box(0.03,0.03,0.42,darkSteel,0,0.12,0.3,g);
+  const nd=new THREE.Group();g.add(nd);for(let k=0;k<4;k++){const t=mesh(new THREE.TorusGeometry(0.06+k*0.012,0.012,6,20),M(0xf1d58a),0,-0.05+k*0.03,0,nd);t.rotation.x=Math.PI/2+(Math.random()-.5)*.6}
+  nd.visible=false;return {g,nd,label:makeLabel(teboX+x,BY+0.62,BZ-0.05,0.3)}});
+// --- noodle boxes
+const NTYPES=['n_wavy','n_medium','n_thin','n_tsuke'];
+const nboxes=NTYPES.map((k,i)=>{const x=1.55+(i%2)*0.3,row=Math.floor(i/2),z=BZ+0.15-row*0.3;const g=new THREE.Group();g.position.set(x,BY,z);scene.add(g);inter(g,{t:'nbox',k});
+  box(0.27,0.1,0.27,M(0xb08a5a),0,0.05,0,g);
+  for(let j=0;j<3;j++){const t=mesh(new THREE.TorusGeometry(0.04,k==='n_thin'?0.008:k==='n_tsuke'?0.017:0.012,6,16),M(0xf3e2a0,{roughness:.9}),-0.07+j*0.07,0.11,0,g);t.rotation.x=Math.PI/2}
+  return {k,g,label:makeLabel(x,BY+0.36+row*0.12,z,0.3)}});
+// --- ice bath
+const iceG=new THREE.Group();iceG.position.set(2.3,BY,BZ);scene.add(iceG);inter(iceG,{t:'ice'});
+mesh(new THREE.CylinderGeometry(0.22,0.19,0.2,20,1,true),M(0xc8ccd0,{metalness:.8,roughness:.3,side:THREE.DoubleSide}),0,0.1,0,iceG);
+const iw=mesh(new THREE.CircleGeometry(0.21,20),M(0xbfe6f5,{roughness:.05}),0,0.16,0,iceG);iw.rotation.x=-Math.PI/2;
+for(let i=0;i<6;i++)box(0.05,0.04,0.05,M(0xffffff,{transparent:true,opacity:.85,roughness:.1}),(Math.random()-.5)*0.25,0.17,(Math.random()-.5)*0.25,iceG);
+const iceLabel=makeLabel(2.3,BY+0.45,BZ,0.32);
+// --- wok station
+const wokG=new THREE.Group();wokG.position.set(3.0,1.08,BZ);scene.add(wokG);inter(wokG,{t:'wok'});
+mesh(new THREE.SphereGeometry(0.34,24,12,0,Math.PI*2,Math.PI/2,Math.PI/2),M(0x2a2a2e,{metalness:.6,roughness:.4,side:THREE.DoubleSide}),0,0.2,0,wokG);
+box(0.05,0.05,0.5,M(0x3f2a1d),0,0.17,0.55,wokG);
+const wokFood=mesh(new THREE.CircleGeometry(0.22,16),M(0xc07a35),0,-0.07,0,wokG);wokFood.rotation.x=-Math.PI/2;wokFood.visible=false;
+const wokVeg=new THREE.Group();wokG.add(wokVeg);for(let i=0;i<14;i++)box(0.05,0.01,0.012,M(i%3?0xf0ecd0:0x9ac060),(Math.random()-.5)*.24,-0.06,(Math.random()-.5)*.24,wokVeg).rotation.y=Math.random()*3;wokVeg.visible=false;
+const flame=mesh(new THREE.ConeGeometry(0.22,0.3,16,1,true),new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.75}),0,-0.18,0,wokG);flame.rotation.x=Math.PI;flame.visible=false;
+const wokLabel=makeLabel(3.0,1.62,BZ,0.42);
+const lardG=new THREE.Group();lardG.position.set(3.62,BY,BZ+0.24);scene.add(lardG);inter(lardG,{t:'lard'});
+mesh(new THREE.CylinderGeometry(0.1,0.1,0.12,16),M(0xe8e4dc),0,0.06,0,lardG);const lardTop=mesh(new THREE.CircleGeometry(0.095,16),M(0xfbf8f0),0,0.121,0,lardG);lardTop.rotation.x=-Math.PI/2;
+const vegG=new THREE.Group();vegG.position.set(3.62,BY,BZ);scene.add(vegG);inter(vegG,{t:'vegtray'});
+box(0.26,0.05,0.2,steel,0,0.025,0,vegG);const vegPile=new THREE.Group();vegG.add(vegPile);for(let i=0;i<10;i++)box(0.05,0.012,0.012,M(i%3?0xf0ecd0:0x9ac060),(Math.random()-.5)*.18,0.055,(Math.random()-.5)*.13,vegPile).rotation.y=Math.random()*3;
+const tobanG=new THREE.Group();tobanG.position.set(3.62,BY,BZ-0.26);scene.add(tobanG);inter(tobanG,{t:'toban'});
+mesh(new THREE.CylinderGeometry(0.07,0.07,0.13,14),M(0xa82818),0,0.065,0,tobanG);
+const lardLabel=makeLabel(3.62,BY+0.36,BZ+0.24,0.28),vegLabel=makeLabel(3.62,BY+0.5,BZ,0.28),tobanLabel=makeLabel(3.62,BY+0.64,BZ-0.26,0.28);
+// --- prep station (cutting board) & fridge
+const boardG=new THREE.Group();boardG.position.set(4.35,BY,BZ);scene.add(boardG);inter(boardG,{t:'board'});
+box(0.7,0.04,0.42,M(0xe0c8a0),0,0.02,0,boardG);box(0.32,0.01,0.05,steel,-0.1,0.05,0.05,boardG);
+for(let i=0;i<3;i++)mesh(new THREE.CylinderGeometry(0.025,0.025,0.4,8),M(0x7fbf4a),0.15,0.06,-0.1+i*0.05,boardG).rotation.z=Math.PI/2;
+const boardLabel=makeLabel(4.35,BY+0.42,BZ,0.42);
+const fridge=box(0.75,2.0,1.1,M(0xe4e4e0,{metalness:.3,roughness:.4}),6.35,1.0,-2.6);inter(fridge,{t:'fridge'});
+box(0.04,0.6,0.04,steel,5.95,1.3,-2.2);const fridgeLabel=makeLabel(5.9,2.2,-2.6,0.45);
+for(let i=0;i<3;i++){const s=mesh(new THREE.SphereGeometry(0.28,12,10),M(0xc8b088),6.35,0.25,-4.2+i*0.5);s.scale.set(0.8,0.9,1)}
+
+// ---- bowls, mats, stack, tare/oil pots, topping trays, trash, serving spots
+const BOWLX=[1.1,0,-1.1], BOWL_Y=0.94, BOWL_Z=-0.05, FY=0.94;
+const bowlProfile=[[0,0],[0.075,0],[0.08,0.012],[0.13,0.05],[0.165,0.1],[0.182,0.135]].map(p=>new THREE.Vector2(p[0],p[1]));
+const bowlGeo=new THREE.LatheGeometry(bowlProfile,36);
+const bowlOut=M(0x18181c,{roughness:.35}),bowlIn=new THREE.MeshStandardMaterial({color:0xa82a20,roughness:.35,side:THREE.BackSide}),bowlRim=M(0xd8b060,{metalness:.5});
+function makeBowl(){const g=new THREE.Group();mesh(bowlGeo,bowlOut,0,0,0,g);mesh(bowlGeo,bowlIn,0,0,0,g);
+  mesh(new THREE.TorusGeometry(0.182,0.006,6,36),bowlRim,0,0.135,0,g).rotation.x=Math.PI/2;
+  const contents=new THREE.Group();g.add(contents);g.userData.contents=contents;g.scale.setScalar(1.25);return g}
+BOWLX.forEach((x,i)=>{const m=mesh(new THREE.CircleGeometry(0.28,32),M(0x2a2420),x,0.942,BOWL_Z);m.rotation.x=-Math.PI/2;inter(m,{t:'mat',i})});
+const matLabels=BOWLX.map(x=>makeLabel(x,1.2,BOWL_Z,0.24));
+const stackG=new THREE.Group();stackG.position.set(1.95,FY,-0.05);scene.add(stackG);inter(stackG,{t:'stack'});
+for(let i=0;i<5;i++){const b=makeBowl();b.scale.setScalar(1.15);b.position.y=i*0.05;stackG.add(b)}
+const stackLabel=makeLabel(1.95,1.55,-0.05,0.3);
+const CONTS=['tare_miso','tare_shoyu','tare_shio','tare_tantan','oil_negi','oil_chiyu','oil_rayu','oil_mayu'];
+const conts=CONTS.map((k,i)=>{const x=2.6+(i%4)*0.45,row=i<4?0:1,z=row?0.12:-0.2;const g=new THREE.Group();g.position.set(x,FY,z);scene.add(g);inter(g,{t:'cont',k});
+  mesh(new THREE.CylinderGeometry(0.12,0.11,0.15,18,1,true),M(0xc8ccd0,{metalness:.8,roughness:.3,side:THREE.DoubleSide}),0,0.075,0,g);
+  const liq=mesh(new THREE.CircleGeometry(0.115,18),M(COMP[k].col,{roughness:.15}),0,0.12,0,g);liq.rotation.x=-Math.PI/2;
+  const l=mesh(new THREE.CylinderGeometry(0.006,0.006,0.26,6),steel,0.05,0.2,0,g);l.rotation.z=-0.4;
+  return {k,g,liq,label:makeLabel(x,1.3+row*0.12,z,0.34)}});
+const TRAYK=['chashu','chicken_chashu','ajitama','nikumiso','negi','kikurage','bokchoy','menma','nori','naruto','corn','butter','beni','sesame','gyofun','tofu'];
+const trays=TRAYK.map((k,i)=>{const x=-1.8-(i%8)*0.4,row=i<8?0:1,z=row?0.12:-0.2;const g=new THREE.Group();g.position.set(x,FY,z);scene.add(g);inter(g,{t:'tray',k});
+  box(0.34,0.04,0.28,steel,0,0.02,0,g);
+  const pile=grp();for(let j=0;j<3;j++){const t=makeTop(k);t.scale.setScalar(1.6);t.position.set(-0.08+j*0.08,0.045,(j%2)*0.05-0.02);pile.add(t)}g.add(pile);
+  return {k,g,pile,label:makeLabel(x,1.22+row*0.12,z,0.3)}});
+const trashG=new THREE.Group();trashG.position.set(-6.45,0,-0.85);scene.add(trashG);inter(trashG,{t:'trash'});
+mesh(new THREE.CylinderGeometry(0.22,0.2,0.62,16),M(0x2e3a2e),0,0.31,0,trashG);box(0.46,0.03,0.46,M(0x1e261e),0,0.63,0,trashG);
+const trashLabel=makeLabel(-6.45,0.95,-0.85,0.3);
+const serveSpots=SEATX.map((x,i)=>{const m=box(0.5,0.012,0.34,M(0x5a3a26),x,1.116,0.5);inter(m,{t:'serve',i});return {m,label:makeLabel(x,1.5,0.55,0.42)}});
+function fillBowl(b){const g=b.g;const c=g.userData.contents;while(c.children.length)c.remove(c.children[0]);
+  let soupCol=null;
+  if(b.wok)soupCol=new THREE.Color(WOK[b.wok]?.col??0x8a6a40);
+  else if(b.broth){soupCol=new THREE.Color(COMP[b.broth].col);if(b.tare.length)soupCol.lerp(new THREE.Color(COMP[b.tare[0]].col),b.tare[0]==='tare_shio'?0.05:0.3);if(b.tare.includes('tare_tantan'))soupCol.lerp(new THREE.Color(0xc0602a),.4)}
+  if(soupCol){if(b.oil.includes('oil_rayu'))soupCol.lerp(new THREE.Color(0xc23a1a),.35);
+    const s=mesh(new THREE.CircleGeometry(0.157,32),M(soupCol,{roughness:.15,metalness:.05}),0,0.1,0,c);s.rotation.x=-Math.PI/2;
+    if(b.oil.length){const oc=COMP[b.oil[0]].col;for(let k=0;k<9;k++){const d=mesh(new THREE.CircleGeometry(0.008+Math.random()*0.01,10),new THREE.MeshStandardMaterial({color:oc,roughness:.05,metalness:.3}),(Math.random()-.5)*0.22,0.101,(Math.random()-.5)*0.22,c);d.rotation.x=-Math.PI/2}}
+    if(b.wok){for(let k=0;k<10;k++)box(0.04,0.006,0.008,M(0xf0ecd0),(Math.random()-.5)*.12,0.106,(Math.random()-.5)*.12,c).rotation.y=Math.random()*3}
+  } else {
+    if(b.tare.length){const t=mesh(new THREE.CircleGeometry(0.07,20),M(COMP[b.tare[0]].col),0,0.016,0,c);t.rotation.x=-Math.PI/2}
+    if(b.oil.length){const t=mesh(new THREE.CircleGeometry(0.04,16),M(COMP[b.oil[0]].col,{roughness:.1}),0.01,0.018,0,c);t.rotation.x=-Math.PI/2}
+    if(b.warmed&&!b.tare.length){const t=mesh(new THREE.CircleGeometry(0.06,16),M(0xbcd4e0,{transparent:true,opacity:.4}),0,0.014,0,c);t.rotation.x=-Math.PI/2}
+  }
+  // noodles
+  if(b.noodle){const nd=grp();const thin=b.noodle.type==='n_thin'?0.007:b.noodle.type==='n_tsuke'?0.016:0.011;
+    for(let k=0;k<6;k++){const t=mesh(new THREE.TorusGeometry(0.035+k*0.012,thin,6,24),M(0xf1d58a,{roughness:.5}),0,k*0.004,0,nd);t.rotation.x=Math.PI/2+(b.folded?0:(Math.random()-.5)*0.7);t.rotation.y=(Math.random()-.5)*(b.folded?0.1:0.5)}
+    if(b.noodle.rinsed){const plate=grp();plate.position.set(-0.3,0,0);const p=mesh(new THREE.CylinderGeometry(0.16,0.13,0.02,28),M(0xeeeae0),0,0.01,0,plate);nd.position.y=0.03;plate.add(nd);c.add(plate)}
+    else{nd.position.y=0.105;c.add(nd)}}
+  // toppings
+  const n=b.tops.length;b.tops.forEach((t,k)=>{const m=makeTop(t);const a=k*(Math.PI*2/Math.max(n,5))+0.4;const rad=t==='nori'?0.135:0.085;
+    m.position.set(Math.cos(a)*rad,0.118,Math.sin(a)*rad);if(t==='nori')m.rotation.y=-a+Math.PI/2;c.add(m)});
+}
+
+// ---- steam sprites
+const steamTex=canvasTex(64,64,(g)=>{const gr=g.createRadialGradient(32,32,2,32,32,30);gr.addColorStop(0,'rgba(255,255,255,0.8)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64)});
+const steam=[...Array(90)].map(()=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:steamTex,transparent:true,depthWrite:false,opacity:0}));s.userData={life:0,max:1};scene.add(s);return s});
+
+// ---- people
+const COATS=[0x2b4a7a,0x7a2b2b,0x3d6b3a,0x555555,0x8a6a2a,0x5a3a7a,0x1e1e22,0xc0c0c0,0x2a7a7a];
+const SKIN=[0xf1d0b0,0xd9ab84,0xb7835c,0xf4dcc4,0x8d5a3b];const HAIR=[0x111111,0x2a1a10,0x5a3a20,0x777777,0xb08040];
+function makePerson(){const g=grp();const coat=M(COATS[Math.random()*COATS.length|0]),skin=M(SKIN[Math.random()*SKIN.length|0]),pants=M(0x222630);
+  const legs=grp();legs.position.y=0.55;g.add(legs);
+  for(const x of [-0.09,0.09]){mesh(new THREE.CylinderGeometry(0.065,0.06,0.55,8),pants,x,-0.27,0,legs)}
+  mesh(new THREE.CylinderGeometry(0.2,0.25,0.72,12),coat,0,0.92,0,g);
+  mesh(new THREE.SphereGeometry(0.16,16,12),skin,0,1.45,0,g);
+  const hair=mesh(new THREE.SphereGeometry(0.168,16,10,0,Math.PI*2,0,Math.PI/2.1),M(HAIR[Math.random()*HAIR.length|0]),0,1.47,-0.01,g);
+  for(const x of [-0.055,0.055])mesh(new THREE.SphereGeometry(0.018,6,6),M(0x111111),x,1.47,0.145,g);
+  for(const x of [-0.24,0.24]){const a=mesh(new THREE.CylinderGeometry(0.05,0.05,0.55,8),coat,x,0.95,0,g);a.rotation.z=x>0?-0.12:0.12}
+  g.userData.legs=legs;return g}
+
+// ---- bubbles
+function bubble(c,text,ms=2800){if(!c.bub){c.bub=document.createElement('div');c.bub.className='bub';$('bubbles').appendChild(c.bub)}c.bub.textContent=text;c.bub.style.display='block';c.bubT=ms/1000}
+
+// ================= GAME LOGIC =================
+const QPOS=[[5.0,3.7],[4.2,3.7],[3.4,3.7],[2.6,3.7]];
+const DOOR=[7.9,3.2], MACHINE=[6.0,3.55];
+let cid=0;
+function arrivalRate(){const h=S.clock/60;const peak=0.45+1.3*Math.exp(-((h-12.4)**2)/(2*0.49))+1.1*Math.exp(-((h-19)**2)/(2*1.21));
+  const repF=0.5+0.2*S.rep;const avg=S.unlocked.reduce((a,id)=>a+S.prices[id]/RM[id].ref,0)/S.unlocked.length;
+  const pf=clamp(1+0.9*(1-avg),0.45,1.4);const variety=1+0.06*(S.unlocked.length-1);return 0.062*peak*repF*pf*variety}
+function spawnCustomer(){S.stats.visitors++;const g=makePerson();g.position.set(DOOR[0],0,DOOR[1]);scene.add(g);
+  const c={id:++cid,g,st:'enter',path:[[6.4,3.3],MACHINE],speed:1.3+Math.random()*0.5,ticket:null,seat:-1,wait:0,patience:340+Math.random()*120,bowl:-1,walk:0,served:false};
+  R.customers.push(c);
+  if(R.seats.every(s=>s)&&R.queue.length>=QPOS.length){S.stats.full++;bubble(c,'Full… 😕');c.st='leaving';c.path=[DOOR];}}
+function decide(c){const avail=S.unlocked.filter(id=>!soldOutReason(id));
+  if(!avail.length){S.stats.soldout++;bubble(c,'All sold out?! 😞');leave(c);return}
+  let tot=avail.reduce((a,id)=>a+RM[id].pop,0),x=Math.random()*tot,rid=avail[0];for(const id of avail){x-=RM[id].pop;if(x<=0){rid=id;break}}
+  const willPay=id=>S.prices[id]<=RM[id].ref*wtpCenter()*Math.exp(0.15*gauss());
+  if(!willPay(rid)){const alts=avail.filter(id=>id!==rid&&willPay(id));
+    if(alts.length&&Math.random()<0.45)rid=alts[Math.random()*alts.length|0];
+    else{S.stats.refused++;bubble(c,`${RM[rid].jp} for ${fmtY(S.prices[rid])}? Too pricey…`,3200);leave(c);return}}
+  if(R.seats.every(x=>x)&&R.queue.length>=QPOS.length){S.stats.full++;bubble(c,'Too crowded… 😕');leave(c);return}
+  const price=S.prices[rid];S.money+=price;S.stats.revenue+=price;S.stats.sold++;c.ticket={rid,price};
+  bubble(c,`🎫 ${RM[rid].jp}, please!`);
+  const seat=R.seats.findIndex(s=>!s);
+  if(seat>=0)toSeat(c,seat);else{R.queue.push(c);c.st='toQueue';c.path=[QPOS[R.queue.length-1]]}
+  drawMenuBoard()}
+function toSeat(c,seat){R.seats[seat]=c;c.seat=seat;c.st='toSeat';c.path=[[SEATX[seat],2.6],[SEATX[seat],1.55]]}
+function reflowQueue(){R.queue.forEach((c,k)=>{c.st='toQueue';c.path=[QPOS[k]]})}
+function pullQueue(){while(R.queue.length&&R.seats.some(s=>!s)){const c=R.queue.shift();toSeat(c,R.seats.findIndex(s=>!s))}reflowQueue()}
+function leave(c){const wasSeated=c.st==='seated'||c.st==='eating';if(c.seat>=0){R.seats[c.seat]=null;c.seat=-1}
+  const qi=R.queue.indexOf(c);if(qi>=0){R.queue.splice(qi,1);reflowQueue()}
+  c.st='leaving';c.g.userData.legs.rotation.x=0;c.g.position.y=0;
+  c.path=wasSeated?[[c.g.position.x,2.6],[6.4,3.3],DOOR]:[[6.4,3.3],DOOR];pullQueue()}
+function walkout(c){S.money-=c.ticket.price;S.stats.revenue-=c.ticket.price;S.stats.walkouts++;S.rep=clamp(S.rep-0.12,0.5,5);
+  bubble(c,'Took too long! 😠 (refund)',3000);toast(`😠 A customer gave up waiting: refunded ${fmtY(c.ticket.price)}`);leave(c)}
+function arrive(c){switch(c.st){
+  case 'enter':c.st='machine';c.t=1.2;c.g.rotation.y=0;break;
+  case 'toSeat':c.st='seated';c.g.rotation.y=Math.PI;c.g.position.y=0.12;c.g.userData.legs.rotation.x=-Math.PI/2;break;
+  case 'toQueue':c.st='queued';c.g.rotation.y=-Math.PI/2;break;
+  case 'leaving':scene.remove(c.g);if(c.served3)scene.remove(c.served3);if(c.bub)c.bub.remove();R.customers.splice(R.customers.indexOf(c),1);break}}
+function updCustomers(dt,gm){
+  if(isOpen()&&S.clock<LAST&&R.customers.length<18&&Math.random()<arrivalRate()*gm)spawnCustomer();
+  for(const c of [...R.customers]){
+    if(c.bubT!==undefined){c.bubT-=dt/R.speed;if(c.bubT<=0&&c.bub)c.bub.style.display='none'}
+    if(c.path.length){const [tx,tz]=c.path[0],p=c.g.position,dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz),step=c.speed*dt;
+      c.g.rotation.y=Math.atan2(dx,dz);c.walk+=dt*9;c.g.userData.legs.rotation.x=Math.sin(c.walk)*0.35;p.y=Math.abs(Math.sin(c.walk))*0.03;
+      if(d<=step){p.x=tx;p.z=tz;c.path.shift();if(!c.path.length){c.g.userData.legs.rotation.x=0;p.y=0;arrive(c)}}else{p.x+=dx/d*step;p.z+=dz/d*step}continue}
+    if(c.st==='machine'){c.t-=dt;if(c.t<=0)decide(c)}
+    else if(c.st==='seated'&&!c.served){c.wait+=dt;if(c.wait>c.patience)walkout(c)}
+    else if(c.st==='queued'){c.wait+=dt*0.5;if(c.wait>c.patience)walkout(c)}
+    else if(c.st==='eating'){c.eatT-=dt;c.g.children[2].rotation.x=Math.sin(c.eatT*5)*0.15;if(c.eatT<=0){bubble(c,'Gochisousama! 🙏');leave(c)}}
+  }}
+
+// ---- prep jobs
+const jobStep=j=>PREPM[j.pid].steps[j.si];
+const needsPot=p=>p.cat==='Broth'||p.steps.some(s=>s.t==='simmer');
+function startPrep(pid,pref){const p=PREPM[pid];const used=new Set(S.jobs.map(j=>j.slot));const free=[0,1,2,3,4,5].filter(i=>!used.has(i));
+  const pot=needsPot(p);const ok=free.filter(i=>!pot||i<4);
+  if(!ok.length)return toast(pot?'Stock and braises need a pot on the stove, and all 4 pots are busy. Finish one first.':'All 4 pots and both prep table spots are busy. Finish a batch first.');
+  if(!hasIng(p.needs))return toast('Not enough ingredients. Order more at the fridge.');
+  const slot=(pref!=null&&ok.includes(pref))?pref:(pot?ok[0]:(ok.find(i=>i>=4)??ok[0]));
+  if(pref!=null&&pref!==slot&&pot)toast(`${COMP[p.out].n.split(' (')[0]} needs a pot, so it goes on the stove.`,3000);
+  takeIng(p.needs);S.jobs.push({id:S.jobId++,pid,slot,si:0,p:0,run:false,q:1,ev:null,evT:null,tt:0});toast(`🔪 ${COMP[p.out].n}: go to <b>${SLOTNAME[slot]}</b> and work through the steps there.`,5000)}
+function advance(j){j.si++;j.p=0;j.run=false;j.ev=null;j.evT=null;j.tt=0;const p=PREPM[j.pid];
+  if(j.si>=p.steps.length){S.jobs.splice(S.jobs.indexOf(j),1);addComp(p.out,p.y,j.q);toast(`✅ ${COMP[p.out].n} ready: +${p.y} portions (${Math.round(j.q*100)}% quality)`);drawMenuBoard()}}
+function stopTimed(j){const st=jobStep(j);const diff=j.tt-st.target,ad=Math.abs(diff);let msg='perfect timing!';
+  if(ad>st.tol){const loss=Math.min(0.6,(ad-st.tol)/(st.tol*4)*0.6);j.q=Math.max(0.2,j.q-loss);msg=diff<0?`too early (${fmtRW(j.tt)}), quality -${Math.round(loss*100)}%`:`too late (${fmtRW(j.tt)}), quality -${Math.round(loss*100)}%`}
+  toast(`⏱ ${COMP[PREPM[j.pid].out].n}: ${msg}`);advance(j)}
+function updJobs(dt,gm){for(const j of [...S.jobs]){const st=jobStep(j);if(!st)continue;
+  if(st.t==='do'){if(j.run){j.p+=dt/st.dur;if(j.p>=1)advance(j)}}
+  else if(st.t==='wait'||st.t==='simmer'){j.p+=gm/st.mins;
+    if(st.t==='simmer'){if(j.ev){j.ev-=gm;if(j.ev<=0){j.q=Math.max(0.3,j.q-0.07);j.ev=null;toast(`⚠ Missed "${EVN[st.ev]}" on ${COMP[PREPM[j.pid].out].n}: quality down`)}}
+      else{j.evT=(j.evT??st.every*0.6)-gm;if(j.evT<=0&&j.p<0.95){j.ev=40;j.evT=st.every*(0.7+Math.random()*0.6)}}}
+    if(j.p>=1)advance(j)}
+  else if(st.t==='timed'){if(j.run){j.tt+=dt*HANDS;if(j.tt>st.target+st.tol*6)stopTimed(j)}}}}
+function overnight(mins){for(const j of [...S.jobs]){let m=mins,guard=0;while(guard++<40&&S.jobs.includes(j)){const st=jobStep(j);
+  if(st.t==='do'&&j.run){advance(j);continue}
+  if(st.t==='timed'&&j.run){j.tt=st.target+st.tol*6;stopTimed(j);continue}
+  if((st.t==='wait'||st.t==='simmer')&&m>0){j.ev=null;const need=(1-j.p)*st.mins;if(m>=need){m-=need;advance(j)}else{j.p+=m/st.mins;m=0}continue}break}}}
+
+// ---- noodle baskets
+function updBaskets(dt){for(const b of R.baskets){if(b.st==='boil')b.t+=dt*HANDS}}
+function scoreBowl(b,r){let q=100;const notes=[];const pen=(p,n)=>{if(p>0){q-=p;notes.push(n)}};
+  if(!b.warmed)pen(6,'cold bowl');
+  if(r.wok){if(!b.wok)pen(40,'no soup');else if(b.wok!==r.wok)pen(25,'wrong soup');if(b.tare.length)pen(15,'extra tare');if(b.broth)pen(20,'extra soup mixed in')}
+  else{if(b.wok)pen(30,'wrong soup (wok miso)');
+    if(!b.tare.length)pen(30,'no tare: bland');else{if(!b.tare.includes(r.tare))pen(25,'wrong tare');if(b.tare.length>1)pen(15,'too salty (double tare)')}
+    if(!b.broth&&!b.wok)pen(40,'no soup');else if(b.broth&&b.broth!==r.broth)pen(25,'wrong soup')}
+  if(r.oil){if(!b.oil.length)pen(10,'missing aroma oil');else if(!b.oil.includes(r.oil))pen(15,'wrong aroma oil');if(b.oil.length>1)pen(8,'greasy (extra oil)')}
+  else if(b.oil.length)pen(8,'oil not in this recipe');
+  if(!b.noodle)pen(45,'no noodles!');
+  else{const n=b.noodle;if(n.type!==r.noodle)pen(20,'wrong noodles');
+    if(n.ratio<0.85)pen(Math.round((0.85-n.ratio)*150),'undercooked noodles');else if(n.ratio>1.12)pen(Math.round((n.ratio-1.12)*160),'overcooked, soggy noodles');
+    if(r.rinse&&!n.rinsed)pen(20,'noodles not chilled in ice water');if(!r.rinse&&n.rinsed)pen(25,'cold noodles in hot soup');
+    if(!n.rinsed&&n.sog>6)pen(10,'drained noodles sat & clumped')}
+  if(r.fold&&!b.folded)pen(4,'noodles not folded');
+  const miss=r.toppings.filter(t=>!b.tops.includes(t)),extra=b.tops.filter(t=>!r.toppings.includes(t));
+  if(miss.length)pen(6*miss.length,'missing '+miss.map(t=>TOP[t].n).join(', '));
+  if(extra.length)pen(3*extra.length,'extra '+extra.map(t=>TOP[t].n).join(', '));
+  if(b.orderErr)pen(10*b.orderErr,'steps out of order');
+  if(b.wokErr)pen(8*b.wokErr,'wok steps out of order');
+  if(b.qs.length){const avg=b.qs.reduce((a,x)=>a+x,0)/b.qs.length;if(avg<0.97){q*=0.6+0.4*avg;notes.push(`prep quality ${Math.round(avg*100)}%`)}}
+  return {q:clamp(Math.round(q),0,100),notes}}
+// ================= PLAYER =================
+const P={x:0.3,z:-0.85,yaw:Math.PI,pitch:-0.42,bob:0};
+const COLL=[[-4.9,4.9,-2.12,-1.38],[5.97,6.75,-3.15,-2.05],[6.07,6.75,-4.5,-3.0],[-6.75,-6.22,-1.1,-0.6],[-1.85,0.65,-5.05,-4.15],[-6.4,-1.4,RZ0,RZ0+0.65],[0.5,3.7,RZ0,RZ0+0.85]];
+function blocked(x,z){const r=0.26;if(x<-6.75||x>6.75||z<RZ0+0.35||z>-0.62)return true;for(const b of COLL)if(x>b[0]-r&&x<b[1]+r&&z>b[2]-r&&z<b[3]+r)return true;return false}
+const keys={};const J={id:null,x:0,y:0};
+function movePlayer(dt){let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD||keys.ArrowRight)s++;if(keys.KeyA||keys.ArrowLeft)s--;f-=J.y;s+=J.x;
+  const m=Math.hypot(f,s);if(m>1){f/=m;s/=m}const sp=(keys.ShiftLeft||keys.ShiftRight)?3.8:2.5;
+  const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
+  const dx=(fx*f+rx*s)*sp*dt,dz=(fz*f+rz*s)*sp*dt;
+  if(dx&&!blocked(P.x+dx,P.z))P.x+=dx;if(dz&&!blocked(P.x,P.z+dz))P.z+=dz;if(m>0.1)P.bob+=dt*sp*3.2;
+  placeCam()}
+function placeCam(){camera.position.set(P.x,1.6+Math.sin(P.bob)*0.022,P.z);camera.rotation.set(P.pitch,P.yaw,0)}
+function lookBy(dx,dy){P.yaw-=dx;P.pitch=clamp(P.pitch-dy,-1.4,1.2)}
+
+// ================= HANDS & BOWLS =================
+let heldVis=null,bowlUid=1;
+function newBowl(){return {uid:bowlUid++,g:makeBowl(),warmed:false,tare:[],oil:[],broth:null,wok:null,noodle:null,folded:false,tops:[],log:[],stageMax:-1,orderErr:0,qs:[],wokErr:0}}
+function act(b,id,stage){if(stage<b.stageMax)b.orderErr++;b.stageMax=Math.max(b.stageMax,stage);b.log.push(id)}
+function hold(H){R.held=H;if(heldVis){if(heldVis.parent===camera)camera.remove(heldVis);heldVis=null}if(!H)return;
+  if(H.k==='bowl'){heldVis=H.b.g;camera.add(heldVis);heldVis.position.set(0.24,-0.36,-0.62);heldVis.rotation.set(0.3,0,0);return}
+  const g=new THREE.Group();
+  if(H.k==='scoop'||H.k==='lard'||H.k==='toban'){const col=H.k==='lard'?0xf4f0e6:H.k==='toban'?0xb02818:COMP[H.what].col;
+    mesh(new THREE.SphereGeometry(0.05,14,8,0,Math.PI*2,Math.PI/2,Math.PI/2),M(0xc8ccd0,{metalness:.8,roughness:.3,side:THREE.DoubleSide}),0,0,0,g);
+    const l=mesh(new THREE.CircleGeometry(0.046,14),M(col,{roughness:.2}),0,-0.01,0,g);l.rotation.x=-Math.PI/2;
+    const st=mesh(new THREE.CylinderGeometry(0.006,0.006,0.32,6),steel,0,0.04,0.15,g);st.rotation.x=1.1}
+  else if(H.k==='top'){mesh(new THREE.CylinderGeometry(0.08,0.07,0.01,20),M(0xf0ece4),0,0,0,g);const t=makeTop(H.what);t.scale.setScalar(1.7);t.position.y=0.015;g.add(t)}
+  else if(H.k==='veg'){mesh(new THREE.CylinderGeometry(0.08,0.07,0.01,20),M(0xf0ece4),0,0,0,g);for(let i=0;i<12;i++)box(0.04,0.008,0.01,M(i%3?0xf0ecd0:0x9ac060),(Math.random()-.5)*.1,0.01+Math.random()*.02,(Math.random()-.5)*.1,g)}
+  else if(H.k==='raw'||H.k==='cooked'){for(let i=0;i<4;i++){const t=mesh(new THREE.TorusGeometry(0.04+i*0.01,H.type==='n_thin'?0.006:H.type==='n_tsuke'?0.015:0.011,6,18),M(H.k==='raw'?0xf3e2a0:0xf1d58a,{roughness:H.k==='raw'?.9:.4}),0,i*0.012,0,g);t.rotation.x=Math.PI/2}
+    if(H.k==='cooked')mesh(new THREE.CylinderGeometry(0.1,0.08,0.13,14,1,true),new THREE.MeshStandardMaterial({color:0xdddddd,wireframe:true}),0,0.03,0,g)}
+  else if(H.k==='wok'){mesh(new THREE.SphereGeometry(0.16,18,8,0,Math.PI*2,Math.PI/2,Math.PI/2),M(0x2a2a2e,{metalness:.6,side:THREE.DoubleSide}),0,0,0,g);
+    const s=mesh(new THREE.CircleGeometry(0.13,18),M(WOK[H.kind]?.col??0x9a7040),0,-0.04,0,g);s.rotation.x=-Math.PI/2}
+  heldVis=g;camera.add(g);g.position.set(0.22,-0.28,-0.5);g.rotation.set(0.45,0,0)}
+function heldName(H){if(!H)return '';switch(H.k){
+  case 'bowl':return H.b.log.length?'a bowl in progress':(H.b.warmed?'a warm empty bowl':'an empty bowl');
+  case 'scoop':return 'a ladle of '+COMP[H.what].n;case 'top':return TOP[H.what].n;case 'veg':return 'wok veg';
+  case 'lard':return 'a scoop of lard';case 'toban':return 'a spoon of toban djan';case 'raw':return 'raw '+NOODLE[H.type].n.toLowerCase()+' noodles';
+  case 'cooked':return `cooked ${NOODLE[H.type].n.toLowerCase()} noodles (${Math.round(H.ratio*100)}%${H.rinsed?', ice-rinsed':''})`;
+  case 'wok':return 'the wok: '+(WOK[H.kind]?.n||'soup')}}
+function putBack(H){switch(H.k){case 'scoop':addComp(H.what,1,H.q);break;case 'top':{const d=TOP[H.what];if(d.c)addComp(d.c,1,H.q);else S.inv[d.i]+=d.a;break}
+  case 'veg':addComp('vegmix',1,H.q);break;case 'lard':S.inv.lard+=20;break;case 'toban':S.inv.toban+=10;break;case 'raw':S.inv[H.type]++;break;default:return false}return true}
+function dropHeld(){const H=R.held;if(!H)return;if(putBack(H))toast('Put it back.',1100);else if(!(H.k==='bowl'&&!H.b.log.length))toast('🗑 Tossed '+heldName(H),1600);hold(null)}
+function placeBowl(b,i){b.placed=true;R.mats[i]=b;scene.add(b.g);b.g.position.set(BOWLX[i],BOWL_Y,BOWL_Z);b.g.rotation.set(0,0,0);b.g.userData.it={t:'mat',i};interRoots.push(b.g);R.lastBowl=b;fillBowl(b)}
+function takeBowl(i){const b=R.mats[i];R.mats[i]=null;const k=interRoots.indexOf(b.g);if(k>=0)interRoots.splice(k,1);b.g.userData.it=null;hold({k:'bowl',b});R.lastBowl=b}
+// ---- wok
+WOK.wok_bad={n:'Muddled wok soup',c:{},i:{},col:0x8a6a40};
+const wokReady=w=>w.broth&&w.tare&&w.sim>=2;
+function wokStatus(w){if(!w.lard&&!w.veg&&!w.broth)return 'empty: add lard';if(!w.veg)return 'lard is hot: add wok veg';if(!w.broth)return w.fry<2.5?'frying the veg…':'veg fried: add a ladle of chintan';
+  if(!w.tare)return 'add miso tare';return w.sim<2?'simmering…':'ready: lift it'}
+function addToWok(H){const w=R.wok;
+  if(H.k==='lard'){if(w.lard)return toast('Already has lard.');if(w.veg||w.broth)w.err++;w.lard=true}
+  else if(H.k==='veg'){if(w.veg)return toast('The veg is already in.');if(!w.lard)w.err++;w.veg=true;w.qs.push(H.q)}
+  else if(H.k==='scoop'&&H.what.startsWith('broth_')){if(w.broth)return toast('Already has stock.');if(!w.veg||w.fry<2.5)w.err++;w.broth=H.what;w.qs.push(H.q)}
+  else if(H.k==='scoop'&&H.what.startsWith('tare_')){if(w.tare)return toast('Already has tare.');if(!w.broth)w.err++;w.tare=H.what;w.qs.push(H.q)}
+  else if(H.k==='toban'){if(w.toban)return toast('Already has toban djan.');w.toban=true}
+  else return;hold(null)}
+function liftWok(){const w=R.wok;const kind=w.broth==='broth_chintan'&&w.tare==='tare_miso'&&w.veg?(w.toban?'wok_spicy':'wok_miso'):'wok_bad';
+  hold({k:'wok',kind,qs:w.qs,err:w.err+(w.lard?0:1)});R.wok=newWok()}
+function updWok(dt){const w=R.wok;if(w.veg&&!w.broth)w.fry+=dt*(w.lard?1:0.5);if(w.broth)w.sim+=dt}
+
+// ================= ACTIONS =================
+const A=(label,run)=>({label,run}),Dis=label=>({label,dis:true});
+function actionFor(it){const H=R.held;
+  switch(it.t){
+  case 'stack':if(!H)return A('Take a bowl',()=>hold({k:'bowl',b:newBowl()}));if(H.k==='bowl'&&!H.b.log.length)return A('Put the bowl back',()=>hold(null));return Dis('Hands full (put it down first)');
+  case 'mat':{const b=R.mats[it.i];
+    if(!b){if(H&&H.k==='bowl')return A('Set the bowl down here',()=>{placeBowl(H.b,it.i);hold(null)});return Dis(H?'Set a bowl here first':'Bowl spot: take a bowl from the stack')}
+    R.lookBowl=b;
+    if(!H){const canFold=b.noodle&&!b.folded&&!b.noodle.rinsed,fold=()=>{b.folded=true;act(b,'fold',5);fillBowl(b)};
+      if(isM())return canFold?A('Fold & lift the noodles (naoshi)',fold):A('Pick up the bowl',()=>takeBowl(it.i));
+      const a=A('Pick up the bowl',()=>takeBowl(it.i));if(canFold)a.alt={k:'F',label:'Fold the noodles (naoshi)',run:fold};return a}
+    return addToBowl(b,H)}
+  case 'tebo':case 'basket':{
+    if(H&&H.k==='bowl'){if(H.b.log.length)return Dis('Only warm an empty bowl');if(H.b.warmed)return Dis('The bowl is already warm');return A('Warm the bowl with hot water',()=>{H.b.warmed=true;act(H.b,'warm',0);toast('♨ Bowl warmed',1000)})}
+    if(it.t==='tebo'){const px=look&&look.p?look.p.x:teboX;let bi=0,bd=9;BX.forEach((x,i)=>{const d=Math.abs(teboX+x-px);if(d<bd){bd=d;bi=i}});return actionFor({t:'basket',i:bi})}
+    const bk=R.baskets[it.i];
+    if(bk.st==='empty'){if(H&&H.k==='raw')return A(`Drop the noodles in basket ${it.i+1}`,()=>{R.baskets[it.i]={st:'boil',type:H.type,t:0};hold(null)});return Dis(H?'Hands full':`Basket ${it.i+1} is empty: grab noodles from the boxes`)}
+    if(H)return Dis('Hands full (put it down first)');
+    const tg=NOODLE[bk.type].t,r=bk.t/tg;
+    return A(`Lift & shake dry (tekiri): ${fmtRW(bk.t)} / ${fmtRW(tg)}`,()=>{hold({k:'cooked',type:bk.type,ratio:r,rinsed:false,sog:0});R.baskets[it.i]={st:'empty'};toast(r<0.85?'Hmm, a bit early…':r<=1.12?'👌 Perfect timing':'Overcooked…',1200)})}
+  case 'nbox':{const n=S.inv[it.k];if(H&&H.k==='raw'&&H.type===it.k)return A('Put the noodles back',()=>{S.inv[it.k]++;hold(null)});if(H)return Dis('Hands full');
+    if(n<1)return Dis(`Out of ${ING[it.k].n}: order more at the fridge`);return A(`Take a portion of ${NOODLE[it.k].n.toLowerCase()} noodles (${n})`,()=>{S.inv[it.k]--;hold({k:'raw',type:it.k})})}
+  case 'ice':if(H&&H.k==='cooked'){if(H.rinsed)return Dis('Already rinsed');return A('Rinse the noodles in ice water',()=>{H.rinsed=true;toast('🧊 Chilled & firm',1000)})}return Dis('Ice bath: rinse tsukemen noodles here');
+  case 'well':case 'cont':{const k=it.k,q=cq(k);if(H&&H.k==='scoop'&&H.what===k)return A('Pour it back',()=>{addComp(k,1,H.q);hold(null)});if(H)return Dis('Hands full');
+    if(q<1)return Dis(`${COMP[k].n} is empty: make a batch at the prep station`);return A(`${it.t==='well'?'Ladle':'Scoop'} ${COMP[k].n} (${q})`,()=>hold({k:'scoop',what:k,q:takeComp(k)}))}
+  case 'tray':{const d=TOP[it.k];const q=d.c?cq(d.c):Math.floor((S.inv[d.i]||0)/d.a);if(H&&H.k==='top'&&H.what===it.k)return A('Put it back',()=>{putBack(H);hold(null)});if(H)return Dis('Hands full');
+    if(q<1)return Dis(`Out of ${d.n}: ${d.c?'prep more at the prep station':'order more at the fridge'}`);return A(`Take ${d.n} (${q})`,()=>{let ql=1;if(d.c)ql=takeComp(d.c);else S.inv[d.i]-=d.a;hold({k:'top',what:it.k,q:ql})})}
+  case 'vegtray':{if(H&&H.k==='veg')return A('Put it back',()=>{putBack(H);hold(null)});if(H)return Dis('Hands full');if(cq('vegmix')<1)return Dis('No wok veg: prep it at the prep station');return A(`Take wok veg (${cq('vegmix')})`,()=>hold({k:'veg',q:takeComp('vegmix')}))}
+  case 'lard':if(H&&H.k==='lard')return A('Put it back',()=>{putBack(H);hold(null)});if(H)return Dis('Hands full');if(S.inv.lard<20)return Dis('Out of lard');return A('Scoop lard',()=>{S.inv.lard-=20;hold({k:'lard'})});
+  case 'toban':if(H&&H.k==='toban')return A('Put it back',()=>{putBack(H);hold(null)});if(H)return Dis('Hands full');if((S.inv.toban||0)<10)return Dis('Out of toban djan: order it at the fridge');return A('Take a spoon of toban djan',()=>{S.inv.toban-=10;hold({k:'toban'})});
+  case 'wok':{const w=R.wok;if(H){if(['lard','veg','toban'].includes(H.k)||(H.k==='scoop'&&/^(broth_|tare_)/.test(H.what)))return A('Add '+heldName(H)+' to the wok',()=>addToWok(H));return Dis("That doesn't go in the wok")}
+    if(wokReady(w))return A('Lift the wok, then pour it into a bowl',liftWok);return Dis('Wok: '+wokStatus(w))}
+  case 'slot':return slotAction(it.i);
+  case 'board':return A('Plan a prep batch',()=>{R.prefSlot=null;openModal('prep')});
+  case 'fridge':return A('Open the fridge (pantry & orders)',()=>openModal('shop'));
+  case 'trash':return H?A('Throw away '+heldName(H),()=>{toast('🗑 Thrown away',1000);hold(null)}):Dis('Trash');
+  case 'serve':{const c=R.seats[it.i];const who=c&&c.st==='seated'&&!c.served?c:null;
+    if(H&&H.k==='bowl'){if(!who)return Dis('Nobody is waiting for food here');return A(`Serve to seat ${it.i+1}: ${RM[who.ticket.rid].n}`,()=>serveTo(it.i))}
+    if(who)return Dis(`Seat ${it.i+1} ordered ${RM[who.ticket.rid].n}`);return Dis('Serving spot')}
+  }return null}
+function addToBowl(b,H){const done=()=>{hold(null);fillBowl(b);R.lastBowl=b};
+  if(H.k==='scoop'){const w=H.what,nm=COMP[w].n;
+    if(w.startsWith('broth_')){if(b.broth||b.wok)return Dis('This bowl already has soup');return A('Ladle in '+nm,()=>{b.broth=w;b.qs.push(H.q);act(b,w,3);done()})}
+    if(w.startsWith('tare_'))return A('Add '+nm,()=>{b.tare.push(w);b.qs.push(H.q);act(b,w,1);done()});
+    return A('Drizzle in '+nm,()=>{b.oil.push(w);b.qs.push(H.q);act(b,w,2);done()})}
+  if(H.k==='top'){if(b.tops.includes(H.what))return Dis(TOP[H.what].n+' is already on it');return A('Place the '+TOP[H.what].n.toLowerCase(),()=>{b.tops.push(H.what);b.qs.push(H.q);act(b,H.what,6);done()})}
+  if(H.k==='cooked'){if(b.noodle)return Dis('It already has noodles');return A('Add the noodles',()=>{b.noodle={type:H.type,ratio:H.ratio,sog:H.sog,rinsed:H.rinsed};act(b,'noodles',4);done()})}
+  if(H.k==='wok'){if(b.broth||b.wok)return Dis('This bowl already has soup');return A('Pour the wok soup in',()=>{b.wok=H.kind;b.wokErr+=H.err;b.qs.push(...H.qs);act(b,H.kind,3);done()})}
+  if(H.k==='bowl')return Dis('This spot is taken');
+  if(H.k==='raw')return Dis('Boil the noodles first (noodle baskets)');
+  return Dis("That doesn't go in a bowl")}
+function slotAction(i){const j=S.jobs.find(j=>j.slot===i);
+  if(!j){if(R.held)return Dis(SLOTNAME[i]+' is free');return A(`Start a prep batch at ${SLOTNAME[i]}`,()=>{R.prefSlot=i;openModal('prep')})}
+  if(R.held)return Dis('Hands full (put it down first)');
+  const p=PREPM[j.pid],st=jobStep(j),nm=COMP[p.out].n.split(' (')[0];
+  if(st.t==='do')return j.run?Dis(`${nm}: ${st.l} (${Math.round(j.p*100)}%)`):A(`${nm}: ${st.l}`,()=>{j.run=true});
+  if(st.t==='timed')return j.run?A(`STOP! ${fmtRW(j.tt)} (target ${fmtRW(st.target)})`,()=>stopTimed(j)):A(`${nm}: start: ${st.l} (target ${fmtRW(st.target)})`,()=>{j.run=true;j.tt=0});
+  if(j.ev)return A(`${nm}: ${EVN[st.ev]}`,()=>{j.ev=null;toast('👍 Done',900)});
+  return Dis(`${nm}: ${st.l} · ${fmtHM((1-j.p)*st.mins)} left`)}
+function serveTo(i){const b=R.held.b,c=R.seats[i];if(!b.log.length)return toast('That bowl is empty!');
+  const r=RM[c.ticket.rid];const {q,notes}=scoreBowl(b,r);
+  c.served=true;c.st='eating';c.eatT=18+Math.random()*8;
+  hold(null);scene.add(b.g);b.g.position.set(SEATX[i],1.122,0.5);b.g.rotation.set(0,0,0);c.served3=b.g;if(R.lastBowl===b)R.lastBowl=null;
+  S.stats.served++;S.stats.qsum+=q;S.totalServed++;S.rep=clamp(S.rep+clamp((q-70)/30,-1,1)*0.06,0.5,5);
+  bubble(c,q>=90?'Umai!! 😋':q>=75?'Oishii! 🙂':q>=55?'Hmm, okay. 😐':'Ugh… 😖',3500);if(R.focus===i)R.focus=-1;
+  toast(`<b>Seat ${i+1} · ${r.n}: ${q}/100</b>${notes.length?'<br><span class="small">'+esc(notes.join(' · '))+'</span>':' · flawless!'}`,5500)}
+let look=null;const ray=new THREE.Raycaster();ray.far=2.7;const CENTER=new THREE.Vector2(0,0);
+function shown(o){while(o){if(!o.visible)return false;o=o.parent}return true}
+function scanTarget(){ray.setFromCamera(CENTER,camera);const hits=ray.intersectObjects(interRoots,true);look=null;
+  for(const h of hits){if(!shown(h.object))continue;let o=h.object;while(o&&!o.userData.it)o=o.parent;if(o){look={it:o.userData.it,p:h.point};return}}}
+function interact(){if(!R.started||R.modal||R.ended||!look)return;const a=actionFor(look.it);if(!a)return;if(a.dis){toast(a.label,1500);return}a.run();renderPanels()}
+
+// ================= DAY CYCLE =================
+function endDay(){R.ended=true;R.paused=true;exitLock();
+  for(const c of [...R.customers]){if(c.ticket&&!c.served){S.money-=c.ticket.price;S.stats.revenue-=c.ticket.price;S.stats.refunds++}scene.remove(c.g);if(c.served3)scene.remove(c.served3);if(c.bub)c.bub.remove()}
+  R.customers=[];R.seats.fill(null);R.queue=[];
+  R.mats.forEach((b,i)=>{if(b){scene.remove(b.g);const k=interRoots.indexOf(b.g);if(k>=0)interRoots.splice(k,1)}});R.mats=[null,null,null];
+  if(R.held){putBack(R.held);hold(null)}R.baskets=R.baskets.map(()=>({st:'empty'}));R.wok=newWok();R.lastBowl=null;
+  S.money-=RENT;openModal('summary')}
+function nextDay(){overnight(24*60-S.clock+DAY_START);
+  for(const k in S.deliveries){S.inv[k]=(S.inv[k]||0)+S.deliveries[k]}const got=Object.keys(S.deliveries).length;S.deliveries={};
+  S.day++;S.clock=DAY_START;S.openNow=false;S.stats=newStats();R.ended=false;save();R.modal=null;$('modal').style.display='none';R.paused=false;
+  toast(`☀️ Day ${S.day} begins at 5:00. ${got?'Your supplier delivery has arrived. ':''}Shop opens at 11:00.`);drawMenuBoard()}
+
+// ================= HUD =================
+function readiness(r){const miss=[];
+  if(S.inv[r.noodle]<1)miss.push(ING[r.noodle].n);
+  if(r.wok){['broth_chintan','tare_miso','vegmix'].forEach(k=>cq(k)<1&&miss.push(COMP[k].n));if(S.inv.lard<20)miss.push('Lard');if(r.wok==='wok_spicy'&&(S.inv.toban||0)<10)miss.push('Toban djan')}
+  else[r.tare,r.broth].forEach(k=>cq(k)<1&&miss.push(COMP[k].n));
+  const low=[];if(r.oil&&cq(r.oil)<1)low.push(COMP[r.oil].n);r.toppings.forEach(t=>{const d=TOP[t];if(d.c?cq(d.c)<1:(S.inv[d.i]||0)<d.a)low.push(d.n)});
+  const n=Math.min(S.inv[r.noodle],...(r.wok?['broth_chintan','tare_miso','vegmix']:[r.tare,r.broth]).map(cq));return {miss,low,n:Math.floor(n)}}
+function topHTML(){const h=S.clock,open=isOpen();const phase=R.ended?'Closed':h>=LAST?'Last orders done':open?'Open':'Prep time · opens 11:00';
+  const alert=S.jobs.some(j=>j.ev)?'<span class="phase flash">⚠ Prep needs you</span>':'';
+  const kh=k=>isM()?'':`<small class="kh">${k}</small>`;const sp=[['⏸',0,1],['1×',1,2],['2×',2,3],['4×',4,4]].map(([l,v,k])=>`<button data-a="speed" data-v="${v}" class="${(v===0?R.paused:(!R.paused&&R.speed===v))?'sel':''}" aria-label="speed ${l}">${l}${kh(k)}</button>`).join('');
+  return `<span class="stat">Day ${S.day}</span><span class="stat">🕒 ${fmtClock(h)}</span><span class="phase">${phase}</span>${alert}
+  <span class="stat" style="color:${S.money<0?'#f66':'#9e9'}">${fmtY(S.money)}</span><span class="stat"><span class="stars">${'★'.repeat(Math.round(S.rep))}<span style="opacity:.3">${'★'.repeat(5-Math.round(S.rep))}</span></span>${isM()?'★':''} ${S.rep.toFixed(1)}</span>
+  ${!open&&!R.ended&&h<LAST?`<button class="pri" data-a="opennow">🏮 Open now${kh('O')}</button>`:''}<span class="grow"></span>
+  <div class="nav">${sp}<button data-a="open" data-v="book">📖 Recipes${kh('B')}</button><button data-a="open" data-v="prep">🔪 Prep${kh('P')}</button><button data-a="open" data-v="shop">🧺 Pantry${kh('I')}</button><button data-a="open" data-v="menu">💴 Prices${kh('M')}</button><button data-a="guide" class="${S.guide!==false?'sel':''}">🧭 Guide ${S.guide!==false?'on':'off'}${kh('G')}</button><button data-a="open" data-v="help" aria-label="How to play">?${kh('H')}</button></div>`}
+function ordersHTML(){let h='<h3>Orders</h3>',any=false;
+  R.seats.forEach((c,i)=>{if(!c||!c.ticket)return;any=true;const r=RM[c.ticket.rid],pl=clamp(1-c.wait/c.patience,0,1);
+    h+=`<div class="tk ${focusSeat()===i?'foc':''}" data-a="focus" data-v="${i}"><b>Seat ${i+1}</b> · ${r.jp} ${esc(r.n)}${c.served?' <span class="small">eating 🍜</span>':c.st!=='seated'?' <span class="small">walking in…</span>':''}
+    ${c.served?'':`<div class="bar"><i style="width:${pl*100}%;background:${pl>.5?'#5fbf5a':pl>.25?'#f0b43c':'#d9412b'}"></i></div>`}</div>`});
+  if(!any)h+=`<div class="small">${isOpen()?'No orders yet.':'The shop opens at 11:00. Press 🏮 Open now to start early.'}</div>`;
+  if(R.queue.length)h+=`<div class="small">${R.queue.length} waiting in line</div>`;
+  const st=S.stats;return h+`<div class="small" style="margin-top:5px">Today: ${st.served} served · ${st.refused} said too pricey · ${st.soldout} left (sold out) · ${st.walkouts} walkouts</div>`}
+function jobText(j){const st=jobStep(j);if(st.t==='do')return j.run?st.l+'…':'▶ Go do it: '+st.l;if(st.t==='timed')return j.run?`⏱ ${fmtRW(j.tt)} / target ${fmtRW(st.target)}: go stop it!`:'▶ Hands-on: '+st.l;
+  return j.ev?'⚠ '+EVN[st.ev]:`${st.l} · ${fmtHM((1-j.p)*st.mins)} left`}
+function statusHTML(){let h='<h3>Menu status</h3>',bad=false;
+  for(const r of unlockedR()){const {miss,low,n}=readiness(r);if(miss.length)bad=true;
+    h+=`<div class="st ${miss.length?'bad':''}"><b>${r.jp}</b> ${miss.length?`<span class="need">Sold out: needs ${esc(miss.join(', '))}</span>`:`<span class="have">✓ enough for ${n} bowls</span>`}${low.length?`<div class="small">Out of: ${esc(low.join(', '))}</div>`:''}</div>`}
+  if(bad)h+='<div class="small">Make what\'s missing at the <b>prep station</b> (cutting board, back counter) or order it at the <b>fridge</b>.</div>';
+  const bks=R.baskets.map((b,i)=>b.st==='empty'?'':`<div class="small">Basket ${i+1}: ${NOODLE[b.type].n} ${fmtRW(b.t)} / ${fmtRW(NOODLE[b.type].t)}<div class="bar"><i style="width:${Math.min(b.t/NOODLE[b.type].t/1.3,1)*100}%;background:${b.t/NOODLE[b.type].t<.85?'#f0b43c':b.t/NOODLE[b.type].t<=1.12?'#5fbf5a':'#d9412b'}"></i></div></div>`).join('');
+  h+=`<h3 style="margin-top:8px">Noodle baskets</h3>${bks||'<div class="small">All empty.</div>'}`;
+  h+=`<h3 style="margin-top:8px">Wok</h3><div class="small">${wokStatus(R.wok)}</div>`;
+  h+=`<h3 style="margin-top:8px">Prep (${S.jobs.length}/6)</h3>`;
+  if(!S.jobs.length)h+='<div class="small">Nothing cooking. Start a batch at the prep station or an empty pot.</div>';
+  for(const j of S.jobs){const st=jobStep(j);const p=PREPM[j.pid];const need=j.ev||(st.t!=='wait'&&st.t!=='simmer'&&!(st.t==='do'&&j.run));
+    h+=`<div class="job ${j.ev?'flash':''}"><b>${SLOTNAME[j.slot]}</b>: ${esc(COMP[p.out].n.split(' (')[0])} <span class="small">${j.si+1}/${p.steps.length}</span><div class="small" style="color:${need?'#f0b43c':''}">${esc(jobText(j))}</div>${st.t==='wait'||st.t==='simmer'||(st.t==='do'&&j.run)?`<div class="bar"><i style="width:${j.p*100}%;background:#4fa3d9"></i></div>`:''}</div>`}
+  return h}
+function focusSeat(){if(R.focus>=0&&R.seats[R.focus]&&R.seats[R.focus].ticket&&!R.seats[R.focus].served)return R.focus;let best=-1,bw=-1;R.seats.forEach((c,i)=>{if(c&&c.ticket&&!c.served&&c.wait>bw){bw=c.wait;best=i}});return best}
+function cycleFocus(){const ids=R.seats.map((c,i)=>c&&c.ticket&&!c.served?i:-1).filter(i=>i>=0);if(!ids.length)return;const cur=focusSeat();R.focus=ids[(ids.indexOf(cur)+1)%ids.length]}
+function curBowl(){if(R.held&&R.held.k==='bowl')return R.held.b;if(R.lookBowl)return R.lookBowl;if(R.lastBowl&&R.mats.includes(R.lastBowl))return R.lastBowl;return null}
+function cardSteps(r,b,seat){const s=[];const add=(txt,done,where)=>s.push({txt,done:!!done,where});
+  add('Take a bowl and warm it in the noodle boiler water',b&&b.warmed,'Bowl stack (right of the bowl spots), then aim at the noodle boiler');
+  add('Set the bowl on a bowl spot',b&&b.placed,'Dark round spots on the front counter');
+  if(r.wok){if(r.oil)add(`Aroma oil: ${COMP[r.oil].n}`,b&&b.oil.includes(r.oil),'Oil pots, front counter right of the bowls');
+    add(`Wok: lard → wok veg → let it fry → ladle of chintan → miso tare${r.wok==='wok_spicy'?' → toban djan':''}. Lift the wok and pour it in`,b&&b.wok===r.wok,'Wok, lard, wok veg & toban on the back counter; chintan in the soup wells');}
+  else{add(`Tare: ${COMP[r.tare].n}`,b&&b.tare.includes(r.tare),'Tare pots, front counter right of the bowls');if(r.oil)add(`Aroma oil: ${COMP[r.oil].n}`,b&&b.oil.includes(r.oil),'Oil pots, behind the tare pots');add(`Soup: ladle ${COMP[r.broth].n}`,b&&b.broth===r.broth,'Soup wells, back counter');}
+  add(`Noodles: ${NOODLE[r.noodle].n.toLowerCase()}, boil ${fmtRW(NOODLE[r.noodle].t)}, lift & shake dry${r.rinse?', rinse in the ice bath':''}, add to the bowl`,b&&b.noodle&&b.noodle.type===r.noodle,'Noodle boxes & boiler, back counter. Start them early!');
+  if(r.fold)add(isM()?'Fold the noodles neatly (use the bowl with empty hands)':'Fold the noodles neatly: look at the bowl and press F',b&&b.folded,'');
+  r.toppings.forEach(t=>add(TOP[t].n,b&&b.tops.includes(t),'Topping trays, front counter left of the bowls'));
+  add(seat>=0?`Carry it to seat ${seat+1} and serve`:'Carry it to the customer and serve',false,'Wooden tray in front of the customer');return s}
+function cardHTML(){const i=focusSeat();const r=i>=0?RM[R.seats[i].ticket.rid]:RM[S.unlocked[0]];const b=curBowl();const steps=cardSteps(r,b,i);const next=steps.findIndex(s=>!s.done);
+  let h=`<h3>📋 ${i>=0?`Seat ${i+1}: `:'Practice: '}${r.jp} ${esc(r.n)}</h3>${i<0?'<div class="small">No orders right now. Practice, or prep ahead.</div>':''}<ol class="steps">`+
+    steps.map((s,k)=>`<li class="${s.done?'done':k===next?'next':''}">${k===next?'▶ ':''}${esc(s.txt)}${k===next&&s.where?`<div class="small">📍 ${esc(s.where)}</div>`:''}</li>`).join('')+'</ol>';
+  h+=`<div class="small">${b?'This bowl: '+(b.log.length?esc(b.log.map(lab).join(' · ')):'empty'):'Checklist follows the bowl you hold or look at.'}</div>`;
+  if(!isM())h+='<div class="small">R: next order</div>';return h}
+function lab(x){if(x==='warm')return 'warmed';if(x==='noodles')return 'noodles';if(x==='fold')return 'folded';if(COMP[x])return COMP[x].n.split(' (')[0];if(WOK[x])return WOK[x].n;if(TOP[x])return TOP[x].n;return x}
+const htmlCache={};function setH(id,h){if(htmlCache[id]!==h){htmlCache[id]=h;$(id).innerHTML=h}}
+function renderPanels(){if(!R.started)return;setH('top',topHTML());const tb=Math.round($('top').getBoundingClientRect().bottom);if(tb!==renderPanels.tb){renderPanels.tb=tb;document.documentElement.style.setProperty('--tb',tb+'px')}setH('orders',ordersHTML());setH('status',statusHTML());setH('card',cardHTML());
+  if(isM()){const w=R.seats.filter(c=>c&&c.ticket&&!c.served).length,al=S.jobs.filter(j=>j.ev).length+unlockedR().filter(r=>readiness(r).miss.length).length;
+    setH('mtabs',[['orders','🎫 Orders',w],['card','📋 Recipe',0],['status','⏱ Kitchen',al]].map(([k,l,n])=>`<button data-a="mpanel" data-v="${k}" class="${R.mpanel===k?'sel':''}">${l}${n?`<span class="dot">${n}</span>`:''}</button>`).join(''))}}
+let lastHud='';
+function hudUpdate(){const a=look?actionFor(look.it):null;const key=(a?(a.dis?'d':'a')+a.label+(a.alt?a.alt.label:''):'')+'|'+(R.held?heldName(R.held):'');
+  if(key===lastHud)return;lastHud=key;
+  const p=$('prompt');p.className=a&&a.dis?'dis':'';p.innerHTML=a?(a.dis?esc(a.label):`<kbd>${isM()?'USE':'E'}</kbd>${esc(a.label)}${a.alt?` &nbsp;&nbsp;<kbd>${a.alt.k}</kbd>${esc(a.alt.label)}`:''}`):'';
+  $('holding').textContent=R.held?`Holding ${heldName(R.held)}${isM()?'':' · Q to put down'}`:'';$('cross').className=a&&!a.dis?'on':''}
+function updLabels(){const nc=neededComps(),ur=unlockedR();const needN=new Set(ur.map(r=>r.noodle)),needT=new Set(ur.flatMap(r=>r.toppings));
+  const anyWok=ur.some(r=>r.wok),spicy=ur.some(r=>r.wok==='wok_spicy'),rinse=ur.some(r=>r.rinse);
+  const vis=(o,l,on)=>{o.visible=on;l.visible=on};
+  wells.forEach(w=>{vis(w.g,w.label,nc.has(w.k)||cq(w.k)>0);const q=cq(w.k);w.liq.visible=q>0;setLabel(w.label,COMP[w.k].n.split(' (')[0].replace('Kombu-shiitake veg dashi','Veg dashi'),q+' ladles',q>0?'#f6ecdf':'#ff8a76')});
+  conts.forEach(c=>{vis(c.g,c.label,nc.has(c.k)||cq(c.k)>0);const q=cq(c.k);c.liq.visible=q>0;setLabel(c.label,COMP[c.k].n.split(' (')[0],q+' left',q>0?'#f6ecdf':'#ff8a76')});
+  trays.forEach(t=>{const d=TOP[t.k];vis(t.g,t.label,needT.has(t.k));const q=d.c?cq(d.c):Math.floor((S.inv[d.i]||0)/d.a);t.pile.visible=q>0;setLabel(t.label,d.n,q+' left',q>0?'#f6ecdf':'#ff8a76')});
+  nboxes.forEach(n=>{vis(n.g,n.label,needN.has(n.k));const q=S.inv[n.k];setLabel(n.label,NOODLE[n.k].n,q+' portions',q>0?'#f6ecdf':'#ff8a76')});
+  R.baskets.forEach((b,i)=>{const l=baskets3[i].label;if(b.st==='empty')setLabel(l,`Basket ${i+1}`,'empty','#9a8878');else{const r=b.t/NOODLE[b.type].t;setLabel(l,fmtRW(b.t)+' / '+fmtRW(NOODLE[b.type].t),r<.85?'cooking':r<=1.12?'LIFT NOW':'overcooked!',r<.85?'#f0b43c':r<=1.12?'#7fe07a':'#ff6a4a')}});
+  slots.forEach((s,i)=>{const j=S.jobs.find(j=>j.slot===i);if(!j){setLabel(s.label,SLOTNAME[i],'free: start prep here','#9a8878');return}
+    const st=jobStep(j);const need=j.ev||(st.t==='do'&&!j.run)||st.t==='timed';setLabel(s.label,COMP[PREPM[j.pid].out].n.split(' (')[0],jobText(j).replace('▶ ',''),j.ev?'#ff6a4a':need?'#f0b43c':'#f6ecdf')});
+  setLabel(wokLabel,'Wok',wokStatus(R.wok),wokReady(R.wok)?'#7fe07a':'#f6ecdf');[wokG,wokLabel,lardG,lardLabel,vegG,vegLabel].forEach(o=>o.visible=anyWok);tobanG.visible=tobanLabel.visible=spicy;iceG.visible=iceLabel.visible=rinse;
+  setLabel(lardLabel,'Lard',Math.floor(S.inv.lard/20)+' scoops');setLabel(vegLabel,'Wok veg',cq('vegmix')+' left',cq('vegmix')>0?'#f6ecdf':'#ff8a76');vegPile.visible=cq('vegmix')>0;setLabel(tobanLabel,'Toban djan',Math.floor((S.inv.toban||0)/10)+' spoons');
+  setLabel(iceLabel,'Ice bath','for tsukemen');setLabel(boardLabel,'Prep station','start a batch','#f0b43c');setLabel(fridgeLabel,'Fridge','pantry & orders');setLabel(trashLabel,'Trash');setLabel(stackLabel,'Bowls','take one');
+  BOWLX.forEach((x,i)=>{matLabels[i].visible=!R.mats[i]&&!!R.held&&R.held.k==='bowl';setLabel(matLabels[i],'Bowl spot '+(i+1))});
+  serveSpots.forEach((s,i)=>{const c=R.seats[i];const on=c&&c.ticket&&!c.served&&c.st==='seated';s.label.visible=!!on;if(on){const pl=1-c.wait/c.patience;setLabel(s.label,`Seat ${i+1}: ${RM[c.ticket.rid].jp}`,RM[c.ticket.rid].n,pl>.5?'#f0b43c':pl>.25?'#ffb070':'#ff6a4a')}})}
+
+// ================= GUIDE ARROW (tutorial) =================
+const guideMat=new THREE.MeshBasicMaterial({color:0xffc23a,transparent:true,opacity:.95,depthTest:false});
+const guideG=new THREE.Group();scene.add(guideG);guideG.renderOrder=999;
+{const c=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.18,16),guideMat);c.rotation.x=Math.PI;c.renderOrder=999;guideG.add(c);
+ const s=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.18,10),guideMat);s.position.y=0.17;s.renderOrder=999;guideG.add(s)}
+guideG.visible=false;let guideT=null;const gv=new THREE.Vector3();
+function gpos(o,dy=0){o.getWorldPosition(gv);return [gv.x,gv.y+dy,gv.z]}
+const matPos=k=>[BOWLX[k],BOWL_Y+0.22,BOWL_Z];
+function bowlDone(b,r){return b&&r&&(b.broth||b.wok)&&b.noodle&&(!r.fold||b.folded||b.noodle.rinsed)&&r.toppings.every(t=>b.tops.includes(t))}
+function guide(){const H=R.held;const i=focusSeat();const r=i>=0?RM[R.seats[i].ticket.rid]:null;
+  const urgent=S.jobs.find(j=>j.ev||(jobStep(j).t==='timed'&&j.run));
+  if(!H&&urgent)return {p:slots[urgent.slot].pos.slice(),t:SLOTNAME[urgent.slot]+': '+jobText(urgent).replace('▶ ','').replace('⚠ ','')};
+  if(!r){if(H)return null;const waitJob=S.jobs.find(j=>{const st=jobStep(j);return (st.t==='do'&&!j.run)||st.t==='timed'});
+    if(waitJob)return {p:slots[waitJob.slot].pos.slice(),t:SLOTNAME[waitJob.slot]+': '+jobText(waitJob).replace('▶ ','')};
+    if(unlockedR().some(x=>readiness(x).miss.length))return {p:gpos(boardG,0.15),t:'Prep station: make what is sold out'};
+    if(!isOpen()&&!R.ended)return null;return null}
+  const b=(H&&H.k==='bowl')?H.b:(R.lastBowl&&R.mats.includes(R.lastBowl)?R.lastBowl:R.mats.find(x=>x))||null;
+  const mi=b?R.mats.indexOf(b):-1;const toBowl=t=>mi>=0?{p:matPos(mi),t}:null;
+  const well=k=>({p:gpos(wells[BROTHS.indexOf(k)].g,0.1),t:'Ladle '+COMP[k].n.split(' (')[0]}),cont=k=>({p:gpos(conts[CONTS.indexOf(k)].g,0.2),t:'Scoop '+COMP[k].n.split(' (')[0]});
+  const bk=k=>[teboX+BX[k],BY+0.36,BZ],wok=t=>({p:gpos(wokG,0.12),t});
+  if(H){switch(H.k){
+    case 'bowl':if(!H.b.warmed&&!H.b.log.length)return {p:[teboX,BY+0.32,BZ],t:'Warm the bowl in the noodle boiler'};
+      if(bowlDone(H.b,r))return {p:[SEATX[i],1.18,0.5],t:`Serve it to seat ${i+1}`};{const f=R.mats.findIndex(x=>!x);return f>=0?{p:matPos(f),t:'Set the bowl down here'}:null}
+    case 'raw':{const k=R.baskets.findIndex(x=>x.st==='empty');return k>=0?{p:bk(k),t:'Drop the noodles in this basket'}:null}
+    case 'cooked':if(r.rinse&&!H.rinsed)return {p:gpos(iceG,0.25),t:'Rinse them in the ice bath'};return toBowl('Add the noodles to your bowl');
+    case 'lard':case 'veg':case 'toban':return wok('Put it in the wok');
+    case 'scoop':if(r.wok&&!(b&&b.wok)&&(H.what==='broth_chintan'||H.what==='tare_miso'))return wok('Put it in the wok');return toBowl('Put it in your bowl');
+    case 'wok':return toBowl('Pour it into your bowl');
+    case 'top':return toBowl('Put it on your bowl');}return null}
+  if(!b)return {p:[1.95,FY+0.38,-0.05],t:'Take a bowl'};
+  if(mi<0)return null;
+  if(!b.noodle&&!R.baskets.some(x=>x.st!=='empty'&&x.type===r.noodle))return {p:gpos(nboxes[NTYPES.indexOf(r.noodle)].g,0.2),t:`Start the ${NOODLE[r.noodle].n.toLowerCase()} noodles (they take ${fmtRW(NOODLE[r.noodle].t)})`};
+  if(r.wok){if(r.oil&&!b.oil.includes(r.oil))return cont(r.oil);
+    if(!b.wok){const w=R.wok;if(!w.lard)return {p:gpos(lardG,0.2),t:'Scoop lard for the wok'};if(!w.veg)return {p:gpos(vegG,0.15),t:'Take the wok veg'};
+      if(!w.broth&&w.fry<2.5)return wok('Let the veg fry…');if(!w.broth)return well('broth_chintan');if(!w.tare)return cont('tare_miso');
+      if(r.wok==='wok_spicy'&&!w.toban)return {p:gpos(tobanG,0.2),t:'Add toban djan'};return wok(w.sim<2?'Simmering…':'Lift the wok')}}
+  else{if(!b.tare.includes(r.tare))return cont(r.tare);if(r.oil&&!b.oil.includes(r.oil))return cont(r.oil);if(!b.broth)return well(r.broth)}
+  if(!b.noodle){const k=R.baskets.findIndex(x=>x.st!=='empty'&&x.type===r.noodle);if(k>=0){const x=R.baskets[k],tg=NOODLE[x.type].t;return {p:bk(k),t:x.t/tg<0.85?`Noodles cooking ${fmtRW(x.t)} / ${fmtRW(tg)}`:'Lift the noodles now!'}}}
+  if(r.fold&&!b.folded&&!b.noodle.rinsed)return toBowl(isM()?'Fold the noodles (empty hands)':'Press F to fold the noodles');
+  const mt=r.toppings.find(t=>!b.tops.includes(t));if(mt)return {p:gpos(trays[TRAYK.indexOf(mt)].g,0.12),t:'Take '+TOP[mt].n};
+  return toBowl(`Pick up the bowl and serve seat ${i+1}`)}
+function updGuide(dt,now){const on=S.guide!==false&&R.started&&!R.ended&&!R.modal;const g=on?guide():null;const el=$('guide');
+  if(!g){guideG.visible=false;el.style.display='none';return}
+  if(!guideT||Math.hypot(g.p[0]-guideT[0],g.p[2]-guideT[2])>0.02)guideT=g.p;
+  guideG.visible=true;guideG.position.set(g.p[0],g.p[1]+0.28+Math.sin(now/220)*0.06,g.p[2]);guideG.rotation.y+=dt*2.5;
+  gv.set(g.p[0],g.p[1]+0.55,g.p[2]).project(camera);const W=innerWidth,Hh=innerHeight;let x=gv.x,y=gv.y;const behind=gv.z>1;
+  el.style.display='block';$('guideTxt').textContent=g.t;
+  const bx=isM()?0.8:0.52,by=isM()?0.45:0.6;
+  if(!behind&&Math.abs(x)<bx+0.1&&Math.abs(y)<by+0.1){el.className='';el.style.left=((x+1)/2*W)+'px';el.style.top=((1-y)/2*Hh)+'px';return}
+  if(behind){x=-x;y=-y;if(Math.hypot(x,y)<0.01)y=-1}
+  const m=Math.max(Math.abs(x)/bx,Math.abs(y)/by);x/=m;y/=m;el.className='edge';el.style.left=((x+1)/2*W)+'px';el.style.top=((1-y)/2*Hh)+'px';
+  $('guideArrow').style.transform=`rotate(${Math.atan2(-y,x)}rad)`}
+
+function recipeStepsList(r){const s=['Warm the bowl with hot water'];
+  if(r.wok){if(r.oil)s.push(`Aroma oil: ${COMP[r.oil].n}`);s.push(`Wok: fry veg in lard, add stock & miso tare${r.wok==='wok_spicy'?' + toban djan':''}, pour into the bowl`)}
+  else{s.push('Tare: '+COMP[r.tare].n);if(r.oil)s.push('Aroma oil: '+COMP[r.oil].n);s.push('Soup: '+COMP[r.broth].n)}
+  s.push(`Noodles: ${NOODLE[r.noodle].n}, boil ${fmtRW(NOODLE[r.noodle].t)}, ${r.rinse?'drain & rinse in ice water (served on the side)':'drain hard (tekiri)'}`);
+  if(r.fold)s.push('Fold the noodles neatly (naoshi)');s.push('Toppings: '+r.toppings.map(t=>TOP[t].n).join(', '));s.push('Serve');return s}
+// ================= MODALS =================
+// ---- modals
+function openModal(k){exitLock();for(const x in keys)keys[x]=false;R.modal=k;renderModal();$('modal').style.display='flex'}
+function closeModal(){if(R.modal==='summary'||R.modal==='title')return;R.modal=null;$('modal').style.display='none';reqLock()}
+function renderModal(){const box=$('modal').querySelector('.box');const k=R.modal;let h=(k!=='summary'&&k!=='title')?'<button class="x" data-a="close" aria-label="Close">✕</button>':'';
+  if(k==='title'){const sv=load();h+=`<div class="title-art">Ramen-ya <span>3D</span></div><p style="font-size:17px;max-width:620px">Run a tiny Tokyo ramen counter, in first person. Simmer stock for hours, braise chashu, boil eggs to the second, time your noodles, build every bowl in the right order, and price your menu so people actually buy tickets. Start with Sapporo miso and earn your way to all 10 recipes.</p>
+    <div class="row">${sv?`<button class="pri" data-a="continue">Continue (Day ${sv.day}, ${fmtY(sv.money)})</button>`:''}<button class="${sv?'':'pri'}" data-a="newgame">New game</button><button data-a="open" data-v="help">How to play</button></div>`}
+  else if(k==='help'){h+=`<h2>How to play</h2>
+    <p><b>You are the cook.</b> ${isM()?'Use the left stick to walk and drag anywhere to look around. Aim the dot at something and press <b>✋ Use</b> (or tap the screen). <b>⤓ Put down</b> returns what you hold.':'While you cook, the mouse stays locked in the middle of the screen: just move it to look around. <kbd class="k">W A S D</kbd> walk (Shift runs). Aim the dot at something and press <kbd class="k">E</kbd> to use it (take, add, pour, serve). <kbd class="k">F</kbd> folds the noodles in the bowl you look at. <kbd class="k">Q</kbd> puts down what you hold. <kbd class="k">R</kbd> switches to the next order.<br>Time: <kbd class="k">1</kbd> pause, <kbd class="k">2</kbd> normal, <kbd class="k">3</kbd> 2×, <kbd class="k">4</kbd> 4×. Menus: <kbd class="k">B</kbd> recipes, <kbd class="k">P</kbd> prep, <kbd class="k">I</kbd> pantry, <kbd class="k">M</kbd> prices, <kbd class="k">H</kbd> this help. <kbd class="k">O</kbd> opens the shop early, <kbd class="k">G</kbd> turns the guide arrow on or off. The mouse is only free while a menu is open (press the same key or Esc to close it). <kbd class="k">Esc</kbd> during play frees the mouse; click or press any key to grab it again.'} You hold one thing at a time.</p>
+    <p><b>Making a bowl</b> (the 📋 recipe card ticks off each step and tells you where to go):<br>
+    1. Take a bowl from the stack and warm it: aim at the noodle boiler and use it.<br>
+    2. Set it on a bowl spot on the front counter.<br>
+    3. Grab a portion of noodles from the boxes on the back counter, drop it in a boiler basket, and come back when the timer says <b>LIFT NOW</b>.<br>
+    4. Tare → aroma oil → soup: scoop each one and use it on the bowl. Sapporo miso is made in the <b>wok</b>: lard → wok veg → let it fry → a ladle of chintan → miso tare. Then lift the wok and pour it into the bowl.<br>
+    5. Lift the noodles from the basket, add them to the bowl, then use the bowl with empty hands to <b>fold</b> them.<br>
+    6. Add the toppings from the trays, pick the bowl up and serve it on the wooden tray in front of the customer.</p>
+    <p><b>🧭 Guide arrow.</b> A gold arrow floats over the next thing to use for the current order. If it's behind you, an arrow at the edge of the screen shows which way to turn. Turn it off with the 🧭 button.</p>
+    <p><b>Prep.</b> Broth, tare, oils and toppings come from prep batches. Start one at the <b>prep station</b> (cutting board) or an empty pot. Then walk to its pot or table spot and do each step there: hands-on steps, timers you must stop on time, and alerts while it simmers (skim the scum, top up water). The floating labels tell you what each pot needs.</p>
+    <p><b>Running out = sold out.</b> If the soup, tare, wok veg or noodles for a dish run out, the ticket machine shows it as sold out and customers leave. The <b>Menu status</b> panel shows what's missing. You start with enough miso stock, tare, veg, chashu and negi for the first rush, so prep more before it runs out. Buy raw ingredients at the <b>fridge</b>.</p>
+    <p><b>Time.</b> Your kitchen opens at 5:00, customers come from 11:00 (or press 🏮 Open now). The shop clock runs at 1 sec = 45 sec, so a day takes about 20 minutes. Prep cooking runs twice as fast as the clock (1 sec = 1.5 min of simmering), and noodle and egg timers run at 1 sec = 10 sec. Rent is ${fmtY(RENT)} a day.</p>
+    <p><b>Money.</b> Set prices in 💴 Prices (higher prices mean fewer buyers). Unlock new recipes in 📖 Recipes.</p>
+    <div class="row"><button class="pri" data-a="play">Start cooking</button></div>`}
+  else if(k==='book'){h+=`<h2>Recipes & unlocks</h2><p class="small">Balance: ${fmtY(S.money)} · ${S.unlocked.length}/10 unlocked</p><div class="grid">`+RECIPES.map(r=>{const un=S.unlocked.includes(r.id);
+    const comps=r.wok?[...Object.keys(WOK[r.wok].c)]:[r.tare,r.broth];if(r.oil)comps.push(r.oil);r.toppings.forEach(t=>TOP[t].c&&comps.push(TOP[t].c));
+    return `<div class="card" style="${un?'':'opacity:.9'}"><h4>${r.jp} · ${esc(r.n)}</h4><div class="small">${esc(r.d)}</div><div class="small" style="margin-top:4px">Market price ~${fmtY(r.ref)} · ingredient cost ~${fmtY(recipeCost(r))}/bowl</div>
+      <ol>${recipeStepsList(r).map(s=>`<li>${esc(s)}</li>`).join('')}</ol><div class="small">Prep needed: ${[...new Set(comps)].map(c=>COMP[c].n).join(', ')}</div>
+      <div style="margin-top:6px">${un?'<span class="chip done">On your menu</span>':`<button class="${S.money>=r.unlock?'pri':'off'}" data-a="unlock" data-v="${r.id}">Unlock for ${fmtY(r.unlock)}</button>`}</div></div>`}).join('')+'</div>'}
+  else if(k==='prep'){const nc=neededComps();h+=`<h2>Prep kitchen</h2><p class="small">Batches running: ${S.jobs.length}/${MAXJOBS}. ${R.prefSlot!=null?`You picked <b>${SLOTNAME[R.prefSlot]}</b>${R.prefSlot>=4?' (stock and braises still go on the stove)':''}. `:''}After you start a batch, walk to its pot or table spot to do each step. Cooking times run at 1 sec = 1.5 min, twice as fast as the shop clock. Only prep for dishes on your menu is shown.</p>`;
+    for(const cat of ['Broth','Tare','Aroma oil','Topping']){const ps=PREP.filter(p=>p.cat===cat&&nc.has(p.out));if(!ps.length)continue;
+      h+=`<h3 style="margin-top:12px">${cat}</h3><div class="grid">`+ps.map(p=>{const tot=p.steps.reduce((a,s)=>a+(s.mins||0),0);const ok=hasIng(p.needs);
+        return `<div class="card"><h4>${esc(COMP[p.out].n)}</h4><div class="small">In stock: <b style="color:${cq(p.out)>=3?'#9e9':'#f88'}">${cq(p.out)} portions</b> (${Math.round(S.comp[p.out].ql*100)}%) · makes ${p.y} · ~${fmtHM(tot)} of cooking</div>
+        <div class="small" style="margin-top:3px">Needs: ${Object.entries(p.needs).map(([k,v])=>`<span class="${(S.inv[k]||0)>=v?'have':'need'}">${esc(ING[k].n)} ${fmtQ(v,ING[k].u)}</span>`).join(', ')}</div>
+        <ol>${p.steps.map(s=>`<li>${esc(s.l)}${s.mins?` <i>(${fmtHM(s.mins)})</i>`:s.target?` <i>(hands-on ${fmtRW(s.target)})</i>`:''}</li>`).join('')}</ol>
+        <button class="${ok&&S.jobs.length<MAXJOBS?'pri':'off'}" data-a="startprep" data-v="${p.id}">Start batch</button> <span class="small">${needsPot(p)?'🍲 goes in a pot':'🔪 prep table (or a pot)'}</span></div>`}).join('')+'</div>'}}
+  else if(k==='shop'){const need=neededIngs();const rows=ks=>ks.map(k=>{const i=ING[k];return `<tr><td>${esc(i.n)}</td><td class="${(S.inv[k]||0)<=0?'need':''}">${fmtQ(Math.round((S.inv[k]||0)*100)/100,i.u)}${S.deliveries[k]?` <span class="small">(+${S.deliveries[k]} tomorrow)</span>`:''}</td><td>${fmtQ(i.pack,i.u)}</td>
+      <td><button data-a="order" data-v="${k}">Order ${fmtY(i.p)}</button></td><td><button data-a="buynow" data-v="${k}">Buy now ${fmtY(Math.round(i.p*1.25))}</button></td></tr>`}).join('');
+    const all=Object.keys(ING);h+=`<h2>Pantry & supplier</h2><p class="small">Balance: <b>${fmtY(S.money)}</b>. Supplier orders arrive tomorrow at 5:00. The supermarket costs +25% but you get it now.</p>
+      <h3>For your menu</h3><div class="scroll"><table><tr><th>Ingredient</th><th>In stock</th><th>Pack</th><th>Supplier</th><th>Supermarket</th></tr>${rows(all.filter(k=>need.has(k)))}</table></div>
+      <details style="margin-top:10px"><summary>Other ingredients (for recipes you haven't unlocked)</summary><div class="scroll"><table>${rows(all.filter(k=>!need.has(k)))}</table></div></details>
+      <h3 style="margin-top:12px">Prepared in the fridge</h3><div class="small">${Object.keys(COMP).filter(k=>cq(k)>0).map(k=>`${COMP[k].n}: <b>${cq(k)}</b> (${Math.round(S.comp[k].ql*100)}%)`).join(' · ')||'Nothing yet.'}</div>`}
+  else if(k==='menu'){h+=`<h2>Menu & prices</h2><p class="small">Prices from ${fmtY(PMIN)} to ${fmtY(PMAX)}. Higher prices mean fewer buyers at the ticket machine, and fewer people walk in at all. Your reputation (${S.rep.toFixed(1)}★) moves what people will pay.</p><div class="grid">`+
+    unlockedR().map(r=>{const p=S.prices[r.id],c=recipeCost(r),ch=buyChance(r.id,p),so=soldOutReason(r.id);return `<div class="card"><h4>${r.jp} · ${esc(r.n)}</h4>
+      <label class="small" for="pr-${r.id}">Price: <b id="pv-${r.id}" style="font-size:18px;color:#f0b43c">${fmtY(p)}</b></label><input type="range" id="pr-${r.id}" data-price="${r.id}" min="${PMIN}" max="${PMAX}" step="10" value="${p}">
+      <div class="small" id="pi-${r.id}">${priceInfo(r.id,p)}</div>
+      <div class="row"><button data-a="soldout" data-v="${r.id}" class="${S.soldOut[r.id]?'sel':''}">${S.soldOut[r.id]?'Marked sold out':'Mark sold out'}</button>${so&&!S.soldOut[r.id]?`<span class="small need">Showing sold out: ${so}</span>`:''}</div></div>`}).join('')+'</div>'}
+  else if(k==='summary'){const st=S.stats;const avg=st.served?Math.round(st.qsum/st.served):0;h+=`<h2>Day ${S.day} closed</h2><table>
+    <tr><td>Visitors</td><td>${st.visitors}</td></tr><tr><td>Tickets sold</td><td>${st.sold}</td></tr><tr><td>Bowls served</td><td>${st.served} (avg score ${avg}/100)</td></tr>
+    <tr><td>Said "too pricey"</td><td>${st.refused}</td></tr><tr><td>Left because full / sold out</td><td>${st.full} / ${st.soldout}</td></tr><tr><td>Walkouts (refunded)</td><td>${st.walkouts}</td></tr><tr><td>Unserved at closing (refunded)</td><td>${st.refunds}</td></tr>
+    <tr><td>Sales</td><td>${fmtY(st.revenue)}</td></tr><tr><td>Ingredients bought today</td><td>${fmtY(-st.spent)}</td></tr><tr><td>Rent & utilities</td><td>${fmtY(-RENT)}</td></tr>
+    <tr><td><b>Balance</b></td><td><b>${fmtY(S.money)}</b></td></tr><tr><td>Reputation</td><td>${S.rep.toFixed(2)} ★</td></tr></table>
+    <p class="small">Anything still simmering keeps cooking overnight. ${S.money<0?'<span class="need">You are in debt. Cut costs or adjust prices.</span>':''}</p>
+    <div class="row"><button class="pri" data-a="open" data-v="shop">🧺 Order ingredients first</button><button class="pri" data-a="nextday">Start Day ${S.day+1} →</button></div>`}
+  box.innerHTML=h}
+function priceInfo(id,p){const r=RM[id],c=recipeCost(r),ch=buyChance(id,p);return `Market ~${fmtY(r.ref)} · cost ~${fmtY(c)} · margin ${fmtY(p-c)} (${Math.round((p-c)/p*100)}%)<br>Chance a customer buys: <b>${Math.round(ch*100)}%</b> · expected profit per interested customer ${fmtY((p-c)*ch)}`}
+
+
+// ================= INPUT =================
+const mq=matchMedia('(pointer: coarse), (max-width: 760px)');const isM=()=>mq.matches;
+const locked=()=>document.pointerLockElement===canvas;
+const playing=()=>R.started&&!R.modal&&!R.ended;
+let lastLockTry=0,lockFails=0;
+function reqLock(){if(isM()||R.noLock||!playing()||locked())return;const now=performance.now();if(now-lastLockTry<400)return;lastLockTry=now;
+  try{const p=canvas.requestPointerLock();if(p&&p.catch)p.catch(lockFailed)}catch(e){lockFailed()}}
+function lockFailed(){lockFails++;if(!R.everLocked&&lockFails>=2&&!R.noLock){R.noLock=true;toast("This page can't lock the mouse, so just move it to look around. Push it to the edge of the screen to keep turning.",6500)}}
+function exitLock(){if(locked())document.exitPointerLock()}
+document.addEventListener('pointerlockerror',lockFailed);
+document.addEventListener('pointerlockchange',()=>{if(locked()){R.everLocked=true;lockFails=0}});
+let mouseXY=null;
+document.addEventListener('mousemove',e=>{if(locked()){lookBy(e.movementX*0.0022,e.movementY*0.0022);return}
+  if(R.noLock&&!isM()&&playing()){lookBy(e.movementX*0.003,e.movementY*0.003);mouseXY=[e.clientX,e.clientY]}});
+function edgeTurn(dt){if(!(R.noLock&&!isM()&&playing()&&mouseXY))return;const ex=mouseXY[0]/innerWidth,ey=mouseXY[1]/innerHeight,E=0.07;
+  if(ex<E)lookBy(-(E-ex)/E*2.4*dt,0);else if(ex>1-E)lookBy((ex-1+E)/E*2.4*dt,0);if(ey<E)lookBy(0,-(E-ey)/E*1.2*dt);else if(ey>1-E)lookBy(0,(ey-1+E)/E*1.2*dt)}
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{if(!R.started||R.modal)return;
+  if(!isM()&&e.pointerType==='mouse'){if(locked()||R.noLock){if(e.button===0)interact();else if(e.button===2)dropHeld()}else reqLock();return}
+  drag={id:e.pointerId,lx:e.clientX,ly:e.clientY,mv:0};try{canvas.setPointerCapture(e.pointerId)}catch(_){}});
+canvas.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;drag.mv+=Math.abs(dx)+Math.abs(dy);if(drag.mv>6)lookBy(dx*0.0045,dy*0.0045)});
+canvas.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;if(d.mv<=6)interact()});
+canvas.addEventListener('pointercancel',()=>drag=null);
+const joy=$('joy'),knob=$('knob');
+function joyMove(e){const r=joy.getBoundingClientRect();let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);const R0=r.width/2-12,m=Math.hypot(dx,dy);if(m>R0){dx*=R0/m;dy*=R0/m}J.x=dx/R0;J.y=dy/R0;knob.style.transform=`translate(${dx}px,${dy}px)`}
+joy.addEventListener('pointerdown',e=>{J.id=e.pointerId;try{joy.setPointerCapture(e.pointerId)}catch(_){}joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===J.id)joyMove(e)});
+const joyEnd=e=>{if(e.pointerId!==J.id)return;J.id=null;J.x=J.y=0;knob.style.transform=''};joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+let pd=null;
+document.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-a]');pd=(el&&e.button===0)?{a:el.dataset.a,v:el.dataset.v,x:e.clientX,y:e.clientY,t:performance.now()}:null});
+document.addEventListener('pointerup',e=>{if(!pd)return;const d=pd;pd=null;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>12||performance.now()-d.t>1500)return;e.preventDefault();handle(d.a,d.v)});
+document.addEventListener('pointercancel',()=>pd=null);
+const MENUKEYS={KeyB:'book',KeyP:'prep',KeyI:'shop',KeyM:'menu',KeyH:'help'};
+function setSpeed(n){if(R.ended)return;if(n===0)R.paused=!R.paused;else{R.speed=n;R.paused=false}}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+  if(e.key==='Escape'){if(R.modal)closeModal();return}
+  const el=e.target.closest&&e.target.closest('button[data-a]');if(el&&e.key==='Enter'&&R.modal){e.preventDefault();handle(el.dataset.a,el.dataset.v);return}
+  if(!R.started)return;
+  if(MENUKEYS[e.code]&&!e.repeat&&!e.ctrlKey&&!e.metaKey){e.preventDefault();const k=MENUKEYS[e.code];
+    if(R.modal===k)closeModal();else if(!R.modal||!['summary','title'].includes(R.modal)){if(k==='prep')R.prefSlot=null;openModal(k)}renderPanels();return}
+  if(R.modal)return;
+  keys[e.code]=true;if(e.code.startsWith('Arrow')||e.code==='Space'||e.code==='Tab')e.preventDefault();
+  reqLock();if(e.repeat)return;
+  switch(e.code){
+    case 'KeyE':interact();break;case 'KeyF':interactAlt('F');break;case 'KeyQ':dropHeld();break;case 'KeyR':cycleFocus();break;
+    case 'KeyO':if(!isOpen()&&!R.ended&&S.clock<LAST)handle('opennow');break;case 'KeyG':handle('guide');break;
+    case 'Space':case 'Digit1':case 'Numpad1':setSpeed(0);break;case 'Digit2':case 'Numpad2':setSpeed(1);break;case 'Digit3':case 'Numpad3':setSpeed(2);break;case 'Digit4':case 'Numpad4':setSpeed(4);break}
+  renderPanels()});
+function interactAlt(k){if(!playing()||!look)return;const a=actionFor(look.it);if(a&&a.alt&&a.alt.k===k){a.alt.run();renderPanels()}else toast(k==='F'?'Nothing to fold here. Look at a bowl with unfolded noodles.':'Nothing to do',1400)}
+addEventListener('keyup',e=>{keys[e.code]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+function findCust(id){return R.customers.find(c=>c.id===+id)}
+function startGame(){R=newRuntime();R.started=true;R.paused=false;R.modal=null;$('modal').style.display='none';
+  Object.assign(P,{x:0.3,z:-0.85,yaw:Math.PI,pitch:-0.42});placeCam();for(const k in htmlCache)delete htmlCache[k];drawMenuBoard();resize()}
+function handle(a,v){
+  switch(a){
+  case 'speed':{const n=+v;if(R.ended)return;if(n===0)R.paused=!R.paused;else{R.speed=n;R.paused=false}break}
+  case 'open':if(v==='prep')R.prefSlot=null;openModal(v);break;
+  case 'close':closeModal();break;
+  case 'play':R.modal=null;$('modal').style.display='none';reqLock();break;
+  case 'focus':R.focus=+v;break;
+  case 'mpanel':R.mpanel=R.mpanel===v?null:v;document.body.dataset.mp=R.mpanel||'';break;
+  case 'use':interact();break;
+  case 'guide':S.guide=S.guide===false;toast(S.guide?'🧭 Guide arrow on':'🧭 Guide arrow off',1200);save();break;
+  case 'drop':dropHeld();break;
+  case 'opennow':S.openNow=true;toast('🏮 The noren is up: you are open!');break;
+  case 'startprep':startPrep(v,R.prefSlot);R.prefSlot=null;closeModal();break;
+  case 'order':case 'buynow':{const i=ING[v];const cost=a==='order'?i.p:Math.round(i.p*1.25);S.money-=cost;S.stats.spent+=cost;
+    if(a==='order'){S.deliveries[v]=(S.deliveries[v]||0)+i.pack;toast(`📦 Ordered ${i.n}: arrives tomorrow 5:00`,1800)}else{S.inv[v]=(S.inv[v]||0)+i.pack;toast(`🛒 Bought ${i.n}`,1500)}renderModal();break}
+  case 'unlock':{const r=RM[v];if(S.money<r.unlock)return toast(`You need ${fmtY(r.unlock)} to learn ${r.n}.`);S.money-=r.unlock;S.unlocked.push(v);S.prices[v]=r.ref;
+    toast(`🎉 Learned <b>${r.n}</b>! Buy its ingredients at the fridge and prep its parts at the prep station.`,5000);if(S.unlocked.length===10)toast('🏆 All 10 recipes unlocked. You are a ramen master!',8000);drawMenuBoard();renderModal();save();break}
+  case 'soldout':S.soldOut[v]=!S.soldOut[v];drawMenuBoard();renderModal();break;
+  case 'nextday':nextDay();break;
+  case 'newgame':S=newState();startGame();save();openModal('help');break;
+  case 'continue':S=load();S.jobs.forEach((j,k)=>{if(j.slot==null)j.slot=k});S.jobs.forEach(j=>{if(j.slot>=4&&needsPot(PREPM[j.pid])){const used=new Set(S.jobs.map(x=>x.slot));const f=[0,1,2,3].find(i=>!used.has(i));if(f!=null)j.slot=f}});S.openNow=false;Object.keys(COMP).forEach(k=>S.comp[k]??={q:0,ql:1});startGame();toast(`Welcome back. Day ${S.day}.`);break;
+  }
+  renderPanels()}
+$('modal').addEventListener('input',e=>{const id=e.target.dataset.price;if(!id)return;const p=+e.target.value;S.prices[id]=p;$('pv-'+id).textContent=fmtY(p);$('pi-'+id).innerHTML=priceInfo(id,p);drawMenuBoard()});
+$('modal').addEventListener('pointerdown',e=>{if(e.target.id==='modal')closeModal()});
+
+// ================= LOOP =================
+function resize(){document.body.classList.toggle('m',isM());renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.fov=camera.aspect<1?78:70;camera.updateProjectionMatrix();for(const k in htmlCache)delete htmlCache[k];if(R&&R.started)renderPanels()}
+addEventListener('resize',resize);mq.addEventListener?.('change',resize);
+function simStep(dt){const gm=dt*GMIN;S.clock+=gm;updJobs(dt,dt*COOKMIN);updBaskets(dt);updWok(dt);updCustomers(dt,gm);if(R.held&&R.held.k==='cooked')R.held.sog+=dt;
+  if(S.clock>=CLOSE||(S.clock>=LAST&&R.customers.length===0))endDay()}
+function windowColor(m){const h=m/60;const stops=[[0,0x0d1530],[5,0x1a2240],[6.5,0xe8a070],[8,0x9cc8ec],[16.5,0x9cc8ec],[18,0xf08850],[19.3,0x2a2850],[24,0x0d1530]];
+  for(let i=0;i<stops.length-1;i++)if(h>=stops[i][0]&&h<=stops[i+1][0]){const t=(h-stops[i][0])/(stops[i+1][0]-stops[i][0]);return new THREE.Color(stops[i][1]).lerp(new THREE.Color(stops[i+1][1]),t)}return new THREE.Color(0x0d1530)}
+let last=performance.now(),lastPanel=0,lastLab=0,tmBlink=0;const tmpV=new THREE.Vector3();
+function frame(now){requestAnimationFrame(frame);const realDt=Math.min((now-last)/1000,0.1);last=now;
+  if(R.started&&!R.paused&&!R.ended)simStep(realDt*R.speed);
+  if(R.started&&!R.modal)movePlayer(realDt);else placeCam();
+  if(R.started){
+    R.lookBowl=null;scanTarget();hudUpdate();
+    $('lockhint').style.display=(!isM()&&!R.noLock&&!locked()&&playing())?'block':'none';
+    document.body.classList.toggle('playing',!isM()&&playing()&&(locked()||R.noLock));edgeTurn(realDt);
+    slots.forEach((s,i)=>{const j=S.jobs.find(j=>j.slot===i);s.liq.visible=!!j;if(j)s.liq.material.color.setHex(COMP[PREPM[j.pid].out].col);s.active=j&&['wait','simmer','timed'].includes(jobStep(j).t)});
+    R.baskets.forEach((b,i)=>{const v=baskets3[i];v.nd.visible=b.st!=='empty';const ty=b.st==='boil'?0.12:0.2;v.g.position.y+=(ty-v.g.position.y)*Math.min(1,realDt*8)});
+    const w=R.wok,hot=w.lard||w.veg||w.broth;flame.visible=!!hot;wokVeg.visible=w.veg;wokFood.visible=!!w.broth;
+    if(w.broth)wokFood.material.color.setHex(w.tare?(w.toban?0xc0482a:0xc07a35):COMP[w.broth].col);
+    if(hot){wokG.rotation.z=Math.sin(now/140)*0.06;flame.scale.setScalar(0.9+Math.random()*0.3)}else wokG.rotation.z=0;
+    winMat.color.copy(windowColor(S.clock));
+    tmBlink+=realDt;if(tmBlink>0.5){tmBlink=0;RECIPES.forEach((r,i)=>{const m=tmBtns[i].material;const un=S.unlocked.includes(r.id);m.emissive.setHex(!un?0x000000:soldOutReason(r.id)?0x801010:0x20a040);m.color.setHex(un?0xffffff:0x444444)})}
+    const em=[];slots.forEach(s=>s.active&&em.push([s.pos[0],s.pos[1]+0.1,s.pos[2],0.22]));if(R.baskets.some(b=>b.st==='boil'))em.push([teboX,1.2,BZ,0.7]);
+    R.mats.forEach((b,i)=>b&&(b.broth||b.wok)&&em.push([BOWLX[i],1.1,BOWL_Z,0.1]));R.customers.forEach(c=>c.served3&&em.push([c.served3.position.x,1.28,0.5,0.08]));if(w.broth)em.push([3.0,1.25,BZ,0.2]);
+    for(const s of steam){const u=s.userData;u.life+=realDt;if(u.life>=u.max){if(em.length){const e=em[Math.random()*em.length|0];s.position.set(e[0]+(Math.random()-.5)*e[3]*2,e[1],e[2]+(Math.random()-.5)*e[3]);u.life=0;u.max=1.4+Math.random()*1.4;u.vx=(Math.random()-.5)*0.1}else{s.material.opacity=0;continue}}
+      const t=u.life/u.max;s.position.y+=realDt*0.35;s.position.x+=u.vx*realDt;s.scale.setScalar(0.15+t*0.5);s.material.opacity=Math.sin(t*Math.PI)*0.25}
+    const cw=innerWidth,ch=innerHeight;for(const c of R.customers)if(c.bub&&c.bub.style.display!=='none'){tmpV.copy(c.g.position);tmpV.y+=1.85;tmpV.project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.1){c.bub.style.visibility='hidden';continue}c.bub.style.visibility='';c.bub.style.left=((tmpV.x+1)/2*cw)+'px';c.bub.style.top=((1-tmpV.y)/2*ch)+'px'}
+    updGuide(realDt,now);
+    if(now-lastLab>250){lastLab=now;updLabels()}
+    if(now-lastPanel>200){lastPanel=now;renderPanels()}
+  }
+  renderer.render(scene,camera)}
+// ================= BOOT =================
+S=newState();R=newRuntime();resize();placeCam();drawMenuBoard();document.fonts&&document.fonts.ready.then(()=>drawMenuBoard());openModal('title');requestAnimationFrame(frame);
+window.__guideT=()=>{const g=guide();return g?g.p:null};window.__ramen={get S(){return S},get R(){return R},handle,simStep,P,actionFor,interact,get look(){return look},hold,placeCam};
+}
+</script>
+</body>
+</html>
