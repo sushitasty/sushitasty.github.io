@@ -93,7 +93,7 @@
                   box-shadow: inset 0 0 0 5px #d6332c; font-family: "Dela Gothic One", sans-serif; font-size: 1.4rem; }
   .hunt .actions button { font: inherit; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
   .hunt .go { background: #d6332c; color: #fff; border: 2px solid #d6332c; font-weight: 700; }
-  .hunt .alt { background: none; border: 2px solid var(--ink); }
+  .hunt .alt { background: none; color: var(--ink); border: 2px solid var(--ink); }
   #hud { position: fixed; top: 10px; right: 10px; z-index: 20; display: none; align-items: center; gap: 14px;
          background: var(--plate); border: 3px solid var(--ink); border-radius: 999px; padding: 6px 8px 6px 16px;
          box-shadow: 0 4px 0 rgba(0,0,0,.25); font-weight: 700; }
@@ -104,7 +104,7 @@
   #hud.flash { animation: flash .6s; }
   @keyframes flash { 0% { background: #ffd34d; } 100% { background: var(--plate); } }
   #hud .time { font-variant-numeric: tabular-nums; min-width: 4.2em; }
-  #hud button { font: inherit; font-weight: 400; border: 2px solid var(--ink); background: none; border-radius: 999px; padding: 3px 12px; cursor: pointer; }
+  #hud button { font: inherit; font-weight: 400; color: var(--ink); border: 2px solid var(--ink); background: none; border-radius: 999px; padding: 3px 12px; cursor: pointer; }
   .plate.found { box-shadow: 0 0 0 4px #ffd34d, 0 0 0 7px var(--ink), 0 6px 0 3px rgba(0,0,0,.5); }
   .plate.found::after { content: "✓"; position: absolute; right: -4px; top: -4px; width: 30%; height: 30%; border-radius: 50%;
                         background: #2f9a5c; color: #fff; display: grid; place-items: center; font-weight: 700;
@@ -137,7 +137,7 @@
   .card small { color: #5b6070; }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
   .play { background: #d6332c; color: #fff; text-decoration: none; padding: 9px 18px; border-radius: 6px; font-weight: 700; }
-  .back { background: none; border: 2px solid var(--ink); border-radius: 6px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  .back { background: none; color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 7px 14px; font: inherit; cursor: pointer; }
   .reset { background: none; border: 0; padding: 7px 4px; font: inherit; color: #5b6070; text-decoration: underline; cursor: pointer; }
   .reset:disabled { cursor: default; text-decoration: none; opacity: .7; }
   .confirm { margin-top: 12px; padding: 12px; border: 2px solid #d6332c; border-radius: 8px; background: #fff3f1; }
@@ -150,9 +150,12 @@
 
   footer { text-align: center; color: var(--muted); padding: 0 0 40px; font-size: .9rem; }
   @media (max-width: 600px) {
-    #held { flex-direction: column; align-items: stretch; gap: 0; }
+    #held { flex-direction: column; align-items: stretch; gap: 0; bottom: auto; top: 50%;
+            transform: translate(-50%, -45%); opacity: 0; transition: transform .3s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+    #held.on { transform: translate(-50%, -50%); opacity: 1; }
+    #held .card { border-bottom: 3px solid var(--ink); border-radius: 12px; max-height: calc(100dvh - 190px); box-shadow: 0 8px 0 rgba(0,0,0,.25); }
     .hand { width: 150px; height: 132px; align-self: center; margin-bottom: -8px; }
-    .card { padding: 14px 16px calc(28px + env(safe-area-inset-bottom)); }
+    .card { padding: 14px 16px 16px; }
     .card p { margin: 6px 0 2px; }
     .actions { margin-top: 10px; }
     .hand .big { left: 7px; width: 132px; height: 132px; padding: 10px; }
