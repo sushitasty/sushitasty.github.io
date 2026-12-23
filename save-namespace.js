@@ -1,7 +1,8 @@
 // Every game on this site shares one browser storage (same website), so this file gives each game its own
 // space. Loaded first in each game's <head>. A game saving "best" really saves "sg:<game-folder>:best",
 // which lets the home page reset one game's progress without touching the others.
-// Saves made before this was added are moved into the game's space the first time the game reads them.
+// Saves made before this was added are copied into the game's space the first time the game reads them,
+// and the home page moves any that are left (see legacy-saves.js).
 (function () {
   var m = location.pathname.match(/\/games\/([^\/]+)\//);
   if (!m || typeof Storage === "undefined") return;
@@ -22,7 +23,7 @@
     var v = get.call(this, ns + k);
     if (v === null && k.indexOf("sg:") !== 0) {
       var old = get.call(this, k);
-      if (old !== null) { set.call(this, ns + k, old); rem.call(this, k); v = old; }
+      if (old !== null) { set.call(this, ns + k, old); v = old; }   // the home page removes the old copy
     }
     return v;
   };

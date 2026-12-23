@@ -251,6 +251,7 @@
 </div>
 
 <script src="games.js"></script>
+<script src="legacy-saves.js"></script>
 <script>
   // The six game types. Each type is shown as its own kind of sushi on the plate. A game's "types" in games.js use these ids.
   const TYPES = [
@@ -473,12 +474,32 @@
   // Each game saves under "sg:<its folder>:" (see save-namespace.js), so a reset clears only that game.
   const resetBtn = document.getElementById("h-reset"), confirmBox = document.getElementById("h-confirm");
   const note = document.getElementById("h-note");
+  // Move saves from before save-namespace.js into each game's own space, so Reset can find them.
+  // A save name two games both used goes to both. Newer copies already in a game's space win.
+  function moveOldSaves() {
+    const L = window.LEGACY_SAVES || {};
+    let keys = [];
+    try { for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (e) { return; }
+    for (const k of keys) {
+      if (!k || k.startsWith("sg:")) continue;
+      const owners = Object.keys(L).filter(f => L[f].some(n => k === n || k.startsWith(n)));
+      if (!owners.length) continue;
+      try {
+        const v = localStorage.getItem(k);
+        for (const f of owners) if (localStorage.getItem("sg:" + f + ":" + k) === null) localStorage.setItem("sg:" + f + ":" + k, v);
+        localStorage.removeItem(k);
+      } catch (e) {}
+    }
+  }
+  moveOldSaves();
+
   function savedKeys(folder) {
     const pre = "sg:" + folder + ":", out = [];
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre)) out.push(k); } } catch (e) {}
     return out;
   }
   function showReset() {
+    moveOldSaves();
     const has = savedKeys(games[holding].folder).length > 0;
     resetBtn.disabled = !has;
     resetBtn.textContent = has ? "Reset progress" : "No saved progress yet";

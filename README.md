@@ -18,5 +18,7 @@ A GitHub Pages site that hosts my games. It will live at https://sushitasty.gith
 
 All games share one browser storage, so `save-namespace.js` (loaded first in every game) keeps each game's
 saves under `sg:<game-folder>:`. That lets the "Reset progress" button on a game's card clear just that game.
-After adding or updating a game, run `python3 tools/add-save-namespace.py` so the new file gets the script too.
+After adding or updating a game, run `python3 tools/add-save-namespace.py`: it adds the script to the new file and
+refreshes `legacy-saves.js`, the list of save names games used before, which the home page uses to move old saves
+into the right game so Reset can find them.
 
