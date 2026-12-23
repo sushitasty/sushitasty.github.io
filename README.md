@@ -13,3 +13,10 @@ A GitHub Pages site that hosts my games. It will live at https://sushitasty.gith
 1. Make a folder in `games/` (lowercase, dashes, e.g. `space-dodge`).
 2. Save the game's HTML there as `index.html`.
 3. Add an entry for it in `games.js`.
+
+## Saved progress
+
+All games share one browser storage, so `save-namespace.js` (loaded first in every game) keeps each game's
+saves under `sg:<game-folder>:`. That lets the "Reset progress" button on a game's card clear just that game.
+After adding or updating a game, run `python3 tools/add-save-namespace.py` so the new file gets the script too.
+

@@ -136,7 +136,15 @@
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
   .play { background: #d6332c; color: #fff; text-decoration: none; padding: 9px 18px; border-radius: 6px; font-weight: 700; }
   .back { background: none; border: 2px solid var(--ink); border-radius: 6px; padding: 7px 14px; font: inherit; cursor: pointer; }
-  .play:focus-visible, .back:focus-visible, .chip:focus-visible, .speed input:focus-visible { outline: 3px solid var(--indigo); outline-offset: 3px; }
+  .reset { background: none; border: 0; padding: 7px 4px; font: inherit; color: #5b6070; text-decoration: underline; cursor: pointer; }
+  .reset:disabled { cursor: default; text-decoration: none; opacity: .7; }
+  .confirm { margin-top: 12px; padding: 12px; border: 2px solid #d6332c; border-radius: 8px; background: #fff3f1; }
+  .confirm p { margin: 0 0 10px; }
+  .confirm button { margin-right: 8px; font: inherit; cursor: pointer; }
+  .confirm .play { border: 0; }
+  .note { margin: 8px 0 0; color: #2f7d4b; font-size: .9rem; min-height: 0; }
+  .note:empty { display: none; }
+  .play:focus-visible, .back:focus-visible, .reset:focus-visible, .chip:focus-visible, .speed input:focus-visible { outline: 3px solid var(--indigo); outline-offset: 3px; }
 
   footer { text-align: center; color: var(--muted); padding: 0 0 40px; font-size: .9rem; }
   @media (max-width: 600px) {
@@ -223,7 +231,14 @@
     <div class="actions">
       <a class="play" id="h-play" href="#"></a>
       <button class="back" id="h-back">Put it back</button>
+      <button class="reset" id="h-reset">Reset progress</button>
     </div>
+    <div class="confirm" id="h-confirm" hidden>
+      <p id="h-confirm-text"></p>
+      <button class="play" id="h-reset-yes">Yes, reset</button>
+      <button class="back" id="h-reset-no">Keep my progress</button>
+    </div>
+    <p class="note" id="h-note" role="status"></p>
   </div>
 </div>
 
@@ -432,6 +447,7 @@
     const play = document.getElementById("h-play");
     play.textContent = "Play " + g.title;
     play.href = "games/" + encodeURIComponent(g.folder) + "/index.html";
+    showReset();
     held.classList.add("on");
     play.focus({ preventScroll: true });
   }
@@ -444,6 +460,37 @@
     el.focus({ preventScroll: true });
   }
   document.getElementById("h-back").onclick = putBack;
+
+  // ---------- Reset a game's saved progress ----------
+  // Each game saves under "sg:<its folder>:" (see save-namespace.js), so a reset clears only that game.
+  const resetBtn = document.getElementById("h-reset"), confirmBox = document.getElementById("h-confirm");
+  const note = document.getElementById("h-note");
+  function savedKeys(folder) {
+    const pre = "sg:" + folder + ":", out = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre)) out.push(k); } } catch (e) {}
+    return out;
+  }
+  function showReset() {
+    const has = savedKeys(games[holding].folder).length > 0;
+    resetBtn.disabled = !has;
+    resetBtn.textContent = has ? "Reset progress" : "No saved progress yet";
+    confirmBox.hidden = true;
+    note.textContent = "";
+  }
+  resetBtn.onclick = () => {
+    document.getElementById("h-confirm-text").textContent =
+      `Reset ${games[holding].title}? This deletes its saved progress and best scores on this device. You can't undo it.`;
+    confirmBox.hidden = false;
+    document.getElementById("h-reset-no").focus();
+  };
+  document.getElementById("h-reset-no").onclick = () => { confirmBox.hidden = true; resetBtn.focus(); };
+  document.getElementById("h-reset-yes").onclick = () => {
+    const g = games[holding];
+    for (const k of savedKeys(g.folder)) { try { localStorage.removeItem(k); } catch (e) {} }
+    showReset();
+    note.textContent = `${g.title} is reset. It will start fresh next time you play.`;
+    document.getElementById("h-play").focus();
+  };
   addEventListener("keydown", e => { if (e.key === "Escape") putBack(); });
 
   if (!games.length) line.insertAdjacentHTML("beforeend", '<p>No games yet. Check back soon.</p>');
