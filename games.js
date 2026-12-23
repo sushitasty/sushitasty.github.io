@@ -1,7 +1,10 @@
 // The list of games shown on the home page.
 // To add a game: put its file at games/<folder>/index.html, then add an entry below.
 // types can include: "3d", "puzzle", "relaxing", "action", "stressful"
+// add isNew: true to show a "New!" sticker on the plate
 window.GAMES = [
+  { title: "Ridiculous Sushi", folder: "ridiculous-sushi", emoji: "🍣", types: ["action"], isNew: true,
+    description: "Catch the fish, slice them and get them on rice before they hit the pier." },
   { title: "Terraform Red", folder: "terraform-red", emoji: "🔴", types: ["relaxing"],
     description: "Survive on a dead red planet: mine, build and craft until it turns green." },
   { title: "Glitch Castle", folder: "glitch-castle", emoji: "🏰", types: ["action"],

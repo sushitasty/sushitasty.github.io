@@ -64,6 +64,10 @@
            border: 0; border-radius: 50%; background: var(--rim); cursor: grab; color: var(--ink);
            box-shadow: 0 0 0 3px #e9e9e4, 0 6px 0 3px rgba(0,0,0,.5); will-change: transform; transition: opacity .3s, filter .3s; }
   .plate svg, .big svg { display: block; width: 100%; height: 100%; }
+  .new { position: absolute; left: -4%; top: -4%; z-index: 2; pointer-events: none; transform: rotate(-14deg);
+         background: #ffd34d; color: var(--ink); border: 2px solid var(--ink); border-radius: 999px;
+         padding: .1em .45em; font: 400 calc(var(--p) * .13)/1.1 "Dela Gothic One", sans-serif; box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  .card .new { position: static; display: inline-block; margin-left: 8px; font-size: .8rem; vertical-align: middle; transform: rotate(-6deg); }
   .plate.dim { opacity: .28; filter: grayscale(.8); }
   .plate:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
   .plate.gone { visibility: hidden; }
@@ -340,8 +344,8 @@
     const b = document.createElement("button");
     b.className = "plate";
     b.style.setProperty("--rim", rim(g.types || []));
-    b.setAttribute("aria-label", `${g.title}. ${typeNames(g)}. Pick up`);
-    b.innerHTML = plateFace(g, i);
+    b.setAttribute("aria-label", `${g.title}${g.isNew ? " (new)" : ""}. ${typeNames(g)}. Pick up`);
+    b.innerHTML = plateFace(g, i) + (g.isNew ? '<span class="new">New!</span>' : "");
     b.onclick = () => (hunt ? huntClick(i) : pickUp(i));
     line.appendChild(b);
     return b;
@@ -420,7 +424,9 @@
     plates[i].classList.add("gone");
     big.style.setProperty("--rim", rim(g.types || []));
     big.innerHTML = plateFace(g, "held");
-    document.getElementById("h-title").textContent = g.title;
+    const ht = document.getElementById("h-title");
+    ht.textContent = g.title;
+    if (g.isNew) ht.insertAdjacentHTML("beforeend", '<span class="new">New!</span>');
     document.getElementById("h-desc").textContent = g.description || "";
     document.getElementById("h-types").textContent = typeNames(g);
     const play = document.getElementById("h-play");
@@ -541,6 +547,8 @@
 
   buildChips();
   layout();
+  // Start with the first plate (the newest game) in view near the middle of the top belt.
+  offset = Math.max(0, rowLen / 2 - 40);
   addEventListener("resize", layout);
   requestAnimationFrame(frame);
 </script>
