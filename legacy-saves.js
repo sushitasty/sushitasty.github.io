@@ -78,6 +78,9 @@ window.LEGACY_SAVES = {
   "watcherMusic",
   "watcherMuted"
  ],
+ "turnip-siege": [
+  "turnip-siege"
+ ],
  "wickwarren": [
   "ww-best"
  ]

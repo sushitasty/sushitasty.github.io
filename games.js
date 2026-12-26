@@ -3,6 +3,8 @@
 // types can include: "3d", "puzzle", "relaxing", "action", "stressful"
 // add isNew: true to show a "New!" sticker on the plate
 window.GAMES = [
+  { title: "Turnip siege", folder: "turnip-siege", emoji: "🥕", types: ["action"], isNew: true,
+    description: "Your sword swings by itself. Dodge the seeds the vegetables spit and collect rare item drops." },
   { title: "Ridiculous Sushi", folder: "ridiculous-sushi", emoji: "🍣", types: ["action"], isNew: true,
     description: "Catch the fish, slice them and get them on rice before they hit the pier." },
   { title: "Terraform Red", folder: "terraform-red", emoji: "🔴", types: ["relaxing"],
